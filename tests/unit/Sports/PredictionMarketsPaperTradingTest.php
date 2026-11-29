@@ -21,12 +21,14 @@ require_once APPPATH . 'Database/Migrations/2026-11-28-000400_CreateSportsPaperT
 class PredictionMarketsPaperTradingTest extends CIUnitTestCase
 {
     private PredictionMarketsService $service;
+    private string $prefix = '';
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $db = Database::connect();
+        $this->prefix = $db->getPrefix();
         $db->setPrefix('');
         $db->resetDataCache();
 
@@ -39,8 +41,16 @@ class PredictionMarketsPaperTradingTest extends CIUnitTestCase
 
     protected function tearDown(): void
     {
-        \Config\Services::resetSingle('authentication');
-        parent::tearDown();
+        try {
+            (new CreateSportsPaperTradingAndScannerTables(Database::forge()))->down();
+            (new CreatePredictionsAndGamificationTables(Database::forge()))->down();
+            (new CreateSportsBetTrackerAndUserSettingsTables(Database::forge()))->down();
+            \Config\Services::resetSingle('authentication');
+        } finally {
+            Database::connect()->setPrefix($this->prefix);
+            Database::connect()->resetDataCache();
+            parent::tearDown();
+        }
     }
 
     public function testGetAndResetPaperBalance(): void
