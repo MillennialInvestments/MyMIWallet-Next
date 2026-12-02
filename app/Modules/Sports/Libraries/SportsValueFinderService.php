@@ -300,7 +300,7 @@ class SportsValueFinderService
      *
      * @return list<array<string,mixed>>
      */
-    public function getCachedEdges(?string $sport = null, ?string $scanType = null): array
+    public function getCachedEdges(?string $sport = null, ?string $scanType = null, bool $refreshed = false): array
     {
         if (! $this->tablesReady()) {
             return $this->scanCorrelatedSgpEdges($sport);
@@ -320,8 +320,15 @@ class SportsValueFinderService
         $rows = $b->orderBy('ev_pct', 'DESC')->get()->getResultArray();
 
         if ($rows === []) {
+            // Refresh at most once per call: a scan that finds no edges for
+            // this sport/type would otherwise recurse until PHP runs out of memory.
+            if ($refreshed) {
+                return [];
+            }
+
             $this->refreshAndCacheScan();
-            return $this->getCachedEdges($sport, $scanType);
+
+            return $this->getCachedEdges($sport, $scanType, true);
         }
 
         $out = [];

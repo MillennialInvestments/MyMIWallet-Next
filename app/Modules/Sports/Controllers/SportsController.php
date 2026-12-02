@@ -953,7 +953,7 @@ class SportsController extends UserController
         $sport = strtoupper(trim((string) ($this->request->getGet('sport') ?? 'ALL')));
         $scanType = strtolower(trim((string) ($this->request->getGet('type') ?? 'all')));
 
-        $finder = new SportsValueFinderService($this->db);
+        $finder = new SportsValueFinderService(db_connect());
         $edges = $finder->getCachedEdges($sport === 'ALL' ? null : $sport, $scanType === 'all' ? null : $scanType);
 
         return $this->renderTheme('App\Modules\Sports\Views\value_finder\index', [
@@ -968,7 +968,7 @@ class SportsController extends UserController
 
     public function valueFinderScanApi()
     {
-        $finder = new SportsValueFinderService($this->db);
+        $finder = new SportsValueFinderService(db_connect());
         $stats = $finder->refreshAndCacheScan();
 
         return $this->response->setJSON(array_merge(['success' => true], $stats));
