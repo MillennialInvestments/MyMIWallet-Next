@@ -466,6 +466,11 @@ $routes->get('register', 'AuthController::register', ['as' => 'register']);
 
     // Password Reset
     $routes->get('forgot-password', 'AuthController::forgotPassword', ['as' => 'forgot-password']);
+    // GTM-018: the login and resend-activation pages link to url_to('forgot'),
+    // i.e. GET /forgot. Without an app route here that GET fell through to
+    // Myth's auto-discovered AuthController (Shield config), which crashed.
+    // App routes load first, so this route owns GET /forgot.
+    $routes->get('forgot', 'AuthController::forgotPassword');
     $routes->get('reset-password', 'AuthController::resetPassword', ['as' => 'reset-password']);
     $routes->post('forgot', 'AuthController::attemptForgot');
     $routes->post('reset-password', 'AuthController::attemptReset', ['as' => 'reset-password-attempt']);

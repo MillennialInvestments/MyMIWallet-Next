@@ -22,12 +22,11 @@
 
                     <form action="<?= url_to('forgot') ?>" method="post">
                         <?= csrf_field() ?>
-                        <input type="hidden" name="email" value="<?= esc($email) ?>">
 
                         <div class="form-group">
                             <label for="email"><?=lang('Auth.emailAddress')?></label>
                             <input type="email" class="form-control <?php if (session('errors.email')) : ?>is-invalid<?php endif ?>"
-                                   name="email" aria-describedby="emailHelp" placeholder="<?=lang('Auth.email')?>">
+                                   name="email" aria-describedby="emailHelp" placeholder="<?=lang('Auth.email')?>" value="<?= esc((string) old('email')) ?>" required>
                             <div class="invalid-feedback">
                                 <?= session('errors.email') ?>
                             </div>

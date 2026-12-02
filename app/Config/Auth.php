@@ -54,6 +54,14 @@ class Auth extends ShieldAuth
     public int $rememberLength = 30 * DAY;
 
     /**
+     * GTM-018 (incident mymi-boot-forgot-20261201): the forgot/reset views
+     * extend $config->viewLayout, and Myth's own AuthController (auto-discovered
+     * routes) renders them with config('Auth'), which is this Shield config.
+     * Keep in step with App\Legacy\Auth\Config\Auth::$viewLayout.
+     */
+    public string $viewLayout = 'App\Views\Auth\layout';
+
+    /**
      * Keep Shield migration routes rendering existing app templates.
      *
      * @var array<string, string>
@@ -85,6 +93,12 @@ class Auth extends ShieldAuth
     public array $views = [
         'login'                       => 'Auth/login',
         'register'                    => 'Auth/register',
+        // GTM-018: Myth's AuthController::forgotPassword()/resetPassword() read
+        // views['forgot'] and views['reset'] from config('Auth'). Without them
+        // GET /forgot threw 'Undefined array key "forgot"'. Keep in step with
+        // App\Legacy\Auth\Config\Auth::$views.
+        'forgot'                      => 'Auth/forgot',
+        'reset'                       => 'Auth/reset',
         'layout'                      => 'Auth/layout',
         'action_email_2fa'            => '\\CodeIgniter\\Shield\\Views\\email_2fa_show',
         'action_email_2fa_verify'     => '\\CodeIgniter\\Shield\\Views\\email_2fa_verify',

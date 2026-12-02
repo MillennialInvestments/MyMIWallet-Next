@@ -111,7 +111,7 @@ This repository participates in Teddy's centralized Codex ⇄ AIOps workflow. Co
 - **GitHub Actions Codeloader 429 Resilience:** Transient `HTTP/2 429` rate limits from `codeload.github.com` during `composer install` on public CI runners are non-deterministic. Never modify application code to resolve a CDN 429; trigger a workflow rerun (`gh run rerun <id>`) or rebase push.
 - **Squash-Merge Commit Ancestry on Staging:** Staging must always run the exact squashed merge commit of `main` (not the pre-merge feature branch), because `mymi-release.sh activate` enforces an exact SHA equality check between staging and candidate production releases.
 
-## CodeIgniter 4.7 Boot-Failure Lessons (2026-11, PRs #791, #811, #814)
+## CodeIgniter 4.7 Boot-Failure Lessons (2026-11, PRs #791, #811, #814; GTM-018 forgot regression 2026-12)
 
 - **A Closure 404 override must return a string.** CI 4.7 `display404errors()` echoes the override's return value; returning a `Response` gives "Object of class Response could not be converted to string" and HTTP 500 on every missing page. Return `(string) $response->getBody()` (see `NotFoundOverrideTest`).
 - **Use only framework classes that exist in the installed version.** CI 4.7 has the filter `Filters\PageCache`, not `Filters\ResponseCache`; connections have no `isConnected()` (use `simpleQuery('SELECT 1') !== false`). A missing class or method in a filter or health probe fails every request it touches, so check `vendor/codeigniter4/framework` before using one.
@@ -119,6 +119,7 @@ This repository participates in Teddy's centralized Codex ⇄ AIOps workflow. Co
 - **Let HTTP exceptions through `public/index.php`.** Catch `HTTPExceptionInterface` and rethrow before the generic `Throwable` catch, or scanner probes (`*.sql`, `wp-*`) are logged as EMERGENCY boot failures.
 - **Header reads:** `getHeaderLine()` throws when a header is sent twice (for example `Cache-Control`); read `headers()` and join repeated values (`OpsJobRegistry::headerMap()`).
 - **Every view variable must be passed.** A controller that renders a shared template without its data (`$title`, `$contentHtml`) is an EMERGENCY boot failure; redirect or render a real view instead. A shared partial (for example `stayConnected`) should fall back on its own (`$socialMedia ??= config('SocialMedia')`), because not every caller passes its data.
+- **Own every auth path in `app/Config/Routes.php`.** Myth/Auth's routes are auto-discovered, so any auth path the app does not define (for example GET `/forgot`, the login page's `url_to('forgot')` link) is answered by Myth's own controller, which reads `config('Auth')` (the Shield config). Keep `Config\Auth` carrying every key Myth reads (`views['forgot']`, `views['reset']`, `viewLayout`, `resetTime`, ...) and test route ownership (`PasswordRecoveryCompatTest`, GTM-018 incident 2026-12-01).
 - **Verify on live, not only in tests.** After a deploy, read the MCP `mymi_status` emergency counts (24 h) and confirm each fixed message is gone before closing the issue. Before giving a production `activate` command, check the live revision and main again, and never glob release names.
 
 ## US Regulatory & Multi-Line Compliance Invariants ("Brick A" Standard)
