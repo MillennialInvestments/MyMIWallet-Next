@@ -19,6 +19,7 @@ use App\Modules\Sports\Libraries\SgpCorrelationEngine;
 use App\Modules\Sports\Libraries\SoccerSplitsCalculator;
 use App\Modules\Sports\Libraries\SportsBetTrackerService;
 use App\Modules\Sports\Libraries\SportsPropsService;
+use App\Modules\Sports\Libraries\SportsValueFinderService;
 
 /**
  * Read-only NFL running back prop analytics. No wagers are placed, stored or
