@@ -45,4 +45,23 @@ final class SportsControllerClassResolutionTest extends CIUnitTestCase
 
         $this->assertSame([], $missing, 'Unresolved class names in SportsController');
     }
+
+    /**
+     * After the import fix, /My-Bets/Value-Finder still threw "Argument #1 ($db)
+     * must be of type BaseConnection": the controller passed $this->db, a
+     * property it never sets. Every other service here gets db_connect().
+     */
+    public function testControllerDoesNotUseAnUnsetDbProperty(): void
+    {
+        $source = (string) file_get_contents(APPPATH . 'Modules/Sports/Controllers/SportsController.php');
+
+        if (preg_match('/\\$this->db\\b/', $source) !== 1) {
+            $this->assertTrue(true);
+
+            return;
+        }
+
+        $controller = new \ReflectionClass(\App\Modules\Sports\Controllers\SportsController::class);
+        $this->assertTrue($controller->hasProperty('db'), 'SportsController uses $this->db but declares no $db property');
+    }
 }
