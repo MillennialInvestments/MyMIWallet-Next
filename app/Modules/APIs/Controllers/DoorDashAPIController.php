@@ -58,7 +58,7 @@ class DoorDashAPIController extends BaseAPIController
         // app/Modules/User/Views/Dashboard/index.php
         log_message('info', 'Displaying View');   
         // return $this->renderTheme('App\Modules\User\Views\Dashboard\index', $data);
-        $this->renderTheme('App\Modules\User\Views\Budget\index', $this->data);
+        return $this->renderTheme('App\Modules\User\Views\Budget\index', $this->data);
     }
 
     public function connectDoorDash()
@@ -113,12 +113,12 @@ class DoorDashAPIController extends BaseAPIController
 
     public function add()
     {
-        $this->renderTheme('Automated', 'User_Budget');
+        return $this->renderTheme('Automated', 'User_Budget');
     }
 
     public function copy()
     {
-        $this->renderTheme('Automated', 'User_Budget');
+        return $this->renderTheme('Automated', 'User_Budget');
     }
 
     public function accountManager()
@@ -129,7 +129,7 @@ class DoorDashAPIController extends BaseAPIController
 
     public function accountOverview()
     {
-        $this->renderTheme('Automated', 'User_Budget');
+        return $this->renderTheme('Automated', 'User_Budget');
     }
 
     public function approveRecurringSchedule($accountId)
