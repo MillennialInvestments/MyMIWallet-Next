@@ -1936,7 +1936,8 @@ final class SportsPropsService
             return;
         }
 
-        $count = $this->db->table(self::T_SOCCER_STATS)->countAllResults();
+        // The demo set is EPL only; seed it only while EPL has no rows (a UCL import alone must not block it).
+        $count = $this->db->table(self::T_SOCCER_STATS)->where('league', 'EPL')->countAllResults();
         if ($count > 0) {
             return;
         }
@@ -2061,8 +2062,12 @@ final class SportsPropsService
             return;
         }
 
-        $count = $this->db->table(self::T_COLLEGE_TEAMS)->countAllResults();
-        if ($count > 0) {
+        // Per sport: a real NCAAF import must not stop the NCAAB demo set from seeding.
+        $have = [];
+        foreach ($this->db->table(self::T_COLLEGE_TEAMS)->select('sport')->distinct()->get()->getResultArray() as $r) {
+            $have[strtoupper((string) $r['sport'])] = true;
+        }
+        if (isset($have['NCAAF'], $have['NCAAB'])) {
             return;
         }
 
@@ -2082,7 +2087,7 @@ final class SportsPropsService
             ['team' => 'HOU',   'name' => 'Houston Cougars', 'sport' => 'NCAAB', 'conf' => 'Big 12', 'rank' => 5, 'off' => 115.0, 'def' => 88.0, 'net' => 27.0, 'tempo' => 63.5, 'hca' => 4.0],
         ];
 
-        foreach (array_merge($cfbTeams, $cbbTeams) as $t) {
+        foreach (array_merge(isset($have['NCAAF']) ? [] : $cfbTeams, isset($have['NCAAB']) ? [] : $cbbTeams) as $t) {
             $this->db->table(self::T_COLLEGE_TEAMS)->replace([
                 'sport'              => $t['sport'],
                 'team'               => $t['team'],

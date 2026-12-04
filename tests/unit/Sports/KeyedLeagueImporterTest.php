@@ -212,6 +212,27 @@ final class KeyedLeagueImporterTest extends CIUnitTestCase
         $this->assertTrue($svc->leagueSource('NCAAB')['is_demo']);
     }
 
+    /** Import before anyone opened the college page: basketball still gets its demo rows. */
+    public function testCollegeImportOnFreshDatabaseLeavesBasketballDemo(): void
+    {
+        $schools = array_map(static fn ($i) => 'School ' . $i, range(1, 60));
+        $routes = static function (string $url) use ($schools): array {
+            if (str_contains($url, 'teams/fbs')) {
+                return array_map(static fn ($s, $i) => ['school' => $s, 'abbreviation' => 'C' . $i], $schools, array_keys($schools));
+            }
+            if (str_contains($url, 'ratings/sp')) {
+                return array_map(static fn ($s) => ['team' => $s, 'rating' => 1.0], $schools);
+            }
+
+            return [];
+        };
+        $this->importer($routes)->importCollegeFootball(2026);
+
+        $svc = new SportsPropsService(Database::connect());
+        $this->assertNotEmpty($svc->listCollegeTeams('NCAAB'));
+        $this->assertCount(60, $svc->listCollegeTeams('NCAAF')); // no demo football mixed in
+    }
+
     public function testMissingKeyRefusesWithoutCalling(): void
     {
         $imp = $this->importer(static fn () => [], ['nba' => '', 'soccer' => '', 'college' => '']);
