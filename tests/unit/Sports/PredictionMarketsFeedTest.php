@@ -165,6 +165,34 @@ final class PredictionMarketsFeedTest extends CIUnitTestCase
         $this->assertSame(1, $lb->getUserStats(7)['rank']);
     }
 
+    public function testSettlementLookupsRotateAcrossTrackedMarkets(): void
+    {
+        $this->feed()->sync(40);
+        $db = Database::connect();
+        $svc = new PredictionMarketsService($db);
+        $svc->resetPaperBalance(7);
+        foreach (['will-x-win-2028', 'btc-150k-2026'] as $slug) {
+            $id = (int) $db->table('bf_sports_prediction_markets')->where('external_id', $slug)->get()->getRowArray()['id'];
+            $svc->executePaperTrade(7, $id, 'YES', 10.0);
+        }
+        // Both drop off the top list; neither has resolved yet.
+        $db->table('bf_sports_prediction_markets')->whereIn('external_id', ['will-x-win-2028', 'btc-150k-2026'])->update(['status' => 'tracked']);
+        $db->table('bf_sports_prediction_markets')->where('external_id', 'will-x-win-2028')->update(['updated_at' => '2026-01-01 00:00:00']);
+        $db->table('bf_sports_prediction_markets')->where('external_id', 'btc-150k-2026')->update(['updated_at' => '2026-01-02 00:00:00']);
+
+        $asked = [];
+        $feed = new PredictionMarketsFeed($db, static function (string $url) use (&$asked): array {
+            $asked[] = $url;
+
+            return ['status' => 404, 'body' => ''];
+        });
+        $feed->settleOpenPaperTrades(1);
+        $feed->settleOpenPaperTrades(1);
+        $this->assertCount(2, $asked);
+        $this->assertStringContainsString('will-x-win-2028', $asked[0]); // least recently checked first
+        $this->assertStringContainsString('btc-150k-2026', $asked[1]);   // then the next one, not the same again
+    }
+
     public function testIllustrativeMarketsAreRetiredAndRefunded(): void
     {
         $db = Database::connect();

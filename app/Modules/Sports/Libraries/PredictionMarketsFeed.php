@@ -336,7 +336,9 @@ final class PredictionMarketsFeed
         if ($marketIds === []) {
             return $out;
         }
-        $markets = $this->db->table($tm)->whereIn('id', $marketIds)->get()->getResultArray();
+        // Least recently checked first, so a bounded number of lookups per sync
+        // still reaches every outstanding market over successive runs.
+        $markets = $this->db->table($tm)->whereIn('id', $marketIds)->orderBy('updated_at', 'ASC')->orderBy('id', 'ASC')->get()->getResultArray();
         $lookups = 0;
         foreach ($markets as $market) {
             $resolved = $this->col('resolved_outcome') ? ($market['resolved_outcome'] ?? null) : null;
@@ -344,6 +346,8 @@ final class PredictionMarketsFeed
             if ($resolved === null && ! $isIllustrative && $market['status'] !== 'active' && $lookups < $maxLookups) {
                 // Off the top list: ask the source for this one market.
                 $lookups++;
+                // Mark it checked now (prices and synced_at are untouched), so the next run starts further down the list.
+                $this->db->table($tm)->where('id', (int) $market['id'])->update(['updated_at' => date('Y-m-d H:i:s')]);
                 try {
                     $fresh = $this->fetchOne((string) $market['provider'], (string) $market['external_id']);
                     if ($fresh !== null) {
