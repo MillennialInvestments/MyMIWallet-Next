@@ -65,4 +65,41 @@ final class MarketQuoteServiceTest extends CIUnitTestCase
         $this->assertStringContainsString("'bf_market_snapshots'", $src);
         $this->assertStringContainsString('tableExists', $src);
     }
+
+    public function testSnapshotRowKeepsOnlyExistingColumns(): void
+    {
+        $quote = ['price' => 601.25, 'source' => 'yahoo_chart'];
+        // Production's older table has no `source` column.
+        $this->assertSame(
+            ['symbol' => 'SPY', 'price' => 601.25, 'created_at' => '2026-12-04 18:00:00'],
+            MarketQuoteService::snapshotRow(['id', 'symbol', 'price', 'created_at'], 'SPY', $quote, '2026-12-04 18:00:00')
+        );
+        $this->assertSame(
+            ['symbol' => 'SPY', 'price' => 601.25, 'source' => 'yahoo_chart', 'created_at' => 'now'],
+            MarketQuoteService::snapshotRow(['id', 'symbol', 'price', 'source', 'created_at'], 'SPY', $quote, 'now')
+        );
+    }
+
+    public function testInsertIntoTableWithoutSourceColumnSucceeds(): void
+    {
+        $db = db_connect();
+        $db->query('DROP TABLE IF EXISTS bf_market_snapshots');
+        $db->query('CREATE TABLE bf_market_snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, price NUMERIC NULL, created_at TEXT NULL)');
+        try {
+            $row = MarketQuoteService::snapshotRow($db->getFieldNames('bf_market_snapshots'), 'QQQ', ['price' => 520.5, 'source' => 'finnhub'], '2026-12-04 18:00:00');
+            $this->assertTrue((bool) $db->table('bf_market_snapshots')->insert($row));
+            $this->assertSame(1, $db->table('bf_market_snapshots')->countAllResults());
+        } finally {
+            $db->query('DROP TABLE IF EXISTS bf_market_snapshots');
+        }
+    }
+
+    public function testRepairMigrationAddsSourceToAnExistingTable(): void
+    {
+        $src = (string) file_get_contents(APPPATH . 'Database/Migrations/2026-12-04-000500_AddSourceToMarketSnapshots.php');
+        $this->assertStringContainsString("'bf_market_snapshots'", $src);
+        $this->assertStringContainsString("'source'", $src);
+        $this->assertStringContainsString('getFieldData', $src);
+        $this->assertStringContainsString('addColumn', $src);
+    }
 }

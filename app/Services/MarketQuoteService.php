@@ -131,4 +131,24 @@ final class MarketQuoteService
 
         return is_finite($f) && $f > 0 ? $f : null;
     }
+
+    /**
+     * One bf_market_snapshots row, limited to the columns the table has.
+     *
+     * @param list<string>                      $columns Column names of bf_market_snapshots.
+     * @param array{price: float, source: string} $quote
+     *
+     * @return array<string, mixed>
+     */
+    public static function snapshotRow(array $columns, string $symbol, array $quote, string $now): array
+    {
+        $row = [
+            'symbol'     => $symbol,
+            'price'      => $quote['price'],
+            'source'     => $quote['source'],
+            'created_at' => $now,
+        ];
+
+        return array_intersect_key($row, array_flip($columns));
+    }
 }

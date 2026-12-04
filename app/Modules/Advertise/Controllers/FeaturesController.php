@@ -26,7 +26,9 @@ class FeaturesController extends UserController
         helper(['directory', 'form', 'file', 'url']);
 
         $this->myMIAnalytics = new MyMIAnalytics();
-//         $this->MyMIGoldModel = new MyMIGoldModel(); // replaced by BaseController getter
+        // No BaseController getter exists for this name, and the declared
+        // property hides __get(), so it must be set here (getCoinValue() on null).
+        $this->MyMIGoldModel = new MyMIGoldModel();
         $this->pageSEOModel = new PageSEOModel();
         $this->session = Services::session();
         $this->subscribeModel = new SubscribeModel();

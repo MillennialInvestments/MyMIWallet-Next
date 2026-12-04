@@ -36,6 +36,20 @@ class MarketDataCompile extends SafeBaseCommand
             return EXIT_ERROR;
         }
 
+        // Production's bf_market_snapshots predates the 000400 migration and has
+        // no `source` column (that migration skips an existing table), so write
+        // only the columns the table really has. Inserting a missing column
+        // logged one "Unknown column 'source'" error per symbol per run.
+        $columns = [];
+        if (! $dryRun) {
+            $columns = $db->getFieldNames('bf_market_snapshots');
+            if (! in_array('symbol', $columns, true) || ! in_array('price', $columns, true)) {
+                CLI::error('bf_market_snapshots has no symbol/price columns; nothing written.');
+
+                return EXIT_ERROR;
+            }
+        }
+
         $alertSymbols = [];
         if ($db->tableExists('bf_investment_trade_alerts')) {
             $rows = $db->table('bf_investment_trade_alerts')
@@ -61,12 +75,9 @@ class MarketDataCompile extends SafeBaseCommand
                 CLI::write(sprintf('%-10s %12.4f  %s', $symbol, $quote['price'], $quote['source']));
                 continue;
             }
-            $db->table('bf_market_snapshots')->insert([
-                'symbol'     => $symbol,
-                'price'      => $quote['price'],
-                'source'     => $quote['source'],
-                'created_at' => $now,
-            ]);
+            $db->table('bf_market_snapshots')->insert(
+                MarketQuoteService::snapshotRow($columns, $symbol, $quote, $now)
+            );
         }
 
         CLI::write(sprintf('Market snapshots: %d updated, %d missed%s%s', $ok, count($missed), $missed ? ' (' . implode(', ', $missed) . ')' : '', $dryRun ? ' [dry run]' : ''));
