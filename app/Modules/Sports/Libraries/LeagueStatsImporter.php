@@ -293,7 +293,14 @@ final class LeagueStatsImporter
                 'team' => substr($p[1], 0, 8), 'position' => substr($p[2], 0, 8), 'sport' => $sport, 'created_at' => $now, 'updated_at' => $now]);
             $pid = (int) $this->db->insertID();
             $table = $tableFor($p);
+            $seen = [];
             foreach ($logs[$extId] as $row) {
+                // The log tables allow one row per player and date. On a
+                // doubleheader the second game that day is skipped.
+                if (isset($seen[$row['game_date']])) {
+                    continue;
+                }
+                $seen[$row['game_date']] = true;
                 $this->db->table($table)->insert($row + ['player_id' => $pid, 'created_at' => $now, 'updated_at' => $now]);
                 $nLogs++;
             }
@@ -328,12 +335,24 @@ final class LeagueStatsImporter
         return round((int) $m + (int) $s / 60, 1);
     }
 
-    /** "6.1" (6 and 1/3 innings) => 6.3 */
+    /**
+     * Keeps baseball notation ("6.1" = 6 innings and 1 out => 6.1), which is
+     * what the stored `ip` column and MlbSplitsCalculator expect. Use
+     * trueInnings() to turn it into real innings for rate stats like ERA.
+     */
     public static function innings(string $ip): float
     {
-        [$w, $f] = array_pad(explode('.', $ip), 2, '0');
+        [$w, $f] = array_pad(explode('.', trim($ip)), 2, '0');
 
-        return round((int) $w + (int) $f / 3, 1);
+        return (int) $w + min(2, (int) substr($f, 0, 1)) / 10;
+    }
+
+    /** Baseball notation to real innings: 6.1 => 6.333 */
+    public static function trueInnings(float $notation): float
+    {
+        $whole = (int) floor($notation);
+
+        return $whole + (int) round(($notation - $whole) * 10) / 3;
     }
 
     /**

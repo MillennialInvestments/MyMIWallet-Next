@@ -157,11 +157,14 @@ final class LeagueStatsImporterTest extends CIUnitTestCase
             if (str_contains($url, '/people/')) {
                 $pitch = str_contains($url, 'group=pitching');
 
-                return ['stats' => [['splits' => [[
+                $game = [
                     'date' => '2026-09-20', 'isHome' => true, 'opponent' => ['id' => 101],
                     'stat' => $pitch ? ['inningsPitched' => '6.1', 'strikeOuts' => 8, 'baseOnBalls' => 1, 'hits' => 4, 'earnedRuns' => 2, 'numberOfPitches' => 98]
                                      : ['atBats' => 4, 'hits' => 2, 'doubles' => 1, 'homeRuns' => 1, 'totalBases' => 6, 'rbi' => 2, 'runs' => 1, 'strikeOuts' => 1],
-                ]]]]];
+                ];
+
+                // Doubleheader: a second game on the same date must not break the unique key.
+                return ['stats' => [['splits' => [$game, ['stat' => ['inningsPitched' => '2.0', 'atBats' => 3]] + $game]]]];
             }
 
             throw new \RuntimeException('unexpected url ' . $url);
@@ -171,7 +174,8 @@ final class LeagueStatsImporterTest extends CIUnitTestCase
         $this->assertSame('PASS', $r['status']);
         $this->assertSame(12, $r['players']);
         $p = Database::connect()->table('bf_sports_mlb_pitcher_logs')->get()->getRowArray();
-        $this->assertEqualsWithDelta(6.3, (float) $p['ip'], 0.01);
+        $this->assertEqualsWithDelta(6.1, (float) $p['ip'], 0.001); // baseball notation, as MlbSplitsCalculator reads it
+        $this->assertSame(1, Database::connect()->table('bf_sports_mlb_pitcher_logs')->where('player_id', $p['player_id'])->countAllResults()); // doubleheader: one row per date
         $this->assertSame(1, (int) $p['opp_k_rate_rank']); // M101 strikes out least
         $b = Database::connect()->table('bf_sports_mlb_batter_logs')->get()->getRowArray();
         $this->assertSame('U', $b['opp_pitcher_hand']);
@@ -184,6 +188,9 @@ final class LeagueStatsImporterTest extends CIUnitTestCase
         $this->assertSame(2025, LeagueStatsImporter::nhlSeason(new \DateTimeImmutable('2026-05-01')));
         $this->assertSame(2026, LeagueStatsImporter::mlbSeason(new \DateTimeImmutable('2026-12-04')));
         $this->assertSame(2025, LeagueStatsImporter::mlbSeason(new \DateTimeImmutable('2026-02-01')));
+        $this->assertSame(6.1, LeagueStatsImporter::innings('6.1'));
+        $this->assertSame(6.0, LeagueStatsImporter::innings('6'));
+        $this->assertEqualsWithDelta(6.6667, LeagueStatsImporter::trueInnings(6.2), 0.001);
         $this->assertSame(['a' => 1, 'b' => 1, 'c' => 3], LeagueStatsImporter::rank(['c' => 5.0, 'a' => 1.0, 'b' => 1.0], true));
     }
 }

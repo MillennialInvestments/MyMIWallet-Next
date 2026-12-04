@@ -1390,7 +1390,7 @@ final class SportsPropsService
 
             if ($isPitcher) {
                 $sumK = array_sum(array_column($logs, 'strikeouts'));
-                $sumIp = array_sum(array_column($logs, 'ip'));
+                $sumIp = array_sum(array_map(static fn ($v) => LeagueStatsImporter::trueInnings((float) $v), array_column($logs, 'ip'))); // stored as 6.1 = 6⅓
                 $sumEr = array_sum(array_column($logs, 'er'));
                 $out[] = array_merge($p, [
                     'games'    => $n,
