@@ -24,6 +24,9 @@ final class KeyedLeagueImporter
 
     public const NBA_PROVIDER = 'balldontlie';
     public const NBA_ATTRIBUTION = 'Stats: balldontlie.io';
+
+    /** Every NBA source: an import from one replaces rows from the others. */
+    public const NBA_SOURCES = [self::NBA_PROVIDER, 'apisports'];
     public const SOCCER_ATTRIBUTION = 'Data: football-data.org (goals, not xG)';
     public const CFB_ATTRIBUTION = 'Data: CollegeFootballData.com (SP+ ratings)';
 
@@ -218,7 +221,7 @@ final class KeyedLeagueImporter
         $this->db->transStart();
         try {
             $counts = (new LeagueStatsImporter($this->db, static fn () => [], 0))
-                ->replaceLeague('NBA', $provider, $players, $logs, static fn () => SportsPropsService::T_NBA_LOGS);
+                ->replaceLeague('NBA', $provider, $players, $logs, static fn () => SportsPropsService::T_NBA_LOGS, self::NBA_SOURCES);
             $this->db->table(SportsPropsService::T_NBA_DEFENSE)->where('season', $season)->delete();
             foreach (array_keys($allowed) as $t) {
                 $this->db->table(SportsPropsService::T_NBA_DEFENSE)->insert([

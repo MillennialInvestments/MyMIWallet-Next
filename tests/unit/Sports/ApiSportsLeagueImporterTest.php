@@ -69,6 +69,8 @@ final class ApiSportsLeagueImporterTest extends CIUnitTestCase
     {
         $svc = new SportsPropsService(Database::connect());
         $svc->ensureNbaSampleData();
+        // Rows from an earlier balldontlie import are replaced, not kept alongside.
+        Database::connect()->table(SportsPropsService::T_PLAYERS)->insert(['provider' => 'balldontlie', 'external_id' => '77', 'full_name' => 'Old Source', 'team' => 'OLD', 'position' => 'G', 'sport' => 'NBA']);
         $recent = gmdate('Y-m-d\T00:00:00.000\Z', time() - 3 * 86400);
         $routes = static function (string $url) use ($recent): array {
             if (str_contains($url, '/games?')) {
@@ -103,6 +105,7 @@ final class ApiSportsLeagueImporterTest extends CIUnitTestCase
         $this->assertSame(['is_demo' => false, 'attribution' => ApiSportsLeagueImporter::ATTRIBUTION], $svc->leagueSource('NBA'));
         $this->assertSame(0, Database::connect()->table(SportsPropsService::T_PLAYERS)->where('sport', 'NBA')->where('provider', 'sample')->countAllResults());
         $this->assertCount(15, $svc->listNbaPlayers(2026, 'PG'));
+        $this->assertSame(0, Database::connect()->table(SportsPropsService::T_PLAYERS)->where('provider', 'balldontlie')->countAllResults());
     }
 
     public function testPlanErrorIsReportedAndOldDataKept(): void
