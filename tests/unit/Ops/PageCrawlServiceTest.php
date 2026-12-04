@@ -58,4 +58,12 @@ final class PageCrawlServiceTest extends CIUnitTestCase
         $this->assertSame('FAIL', PageCrawlService::classify(200, $page . 'Undefined variable $x')['result']);
         $this->assertSame('FAIL', PageCrawlService::classify(400, $page)['result']);
     }
+
+    public function testCommandReadsEqualsStyleOptions(): void
+    {
+        // Spark passes `--base=https://host` as a single key; CLI::getOption('base') is null for it.
+        $src = (string) file_get_contents(APPPATH . 'Commands/AIOps/Pages/PageCrawl.php');
+        $this->assertStringContainsString('$this->parseParams($params)', $src);
+        $this->assertStringNotContainsString("CLI::getOption('base')", $src);
+    }
 }

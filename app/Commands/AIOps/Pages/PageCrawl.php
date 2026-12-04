@@ -30,15 +30,19 @@ class PageCrawl extends SafeBaseCommand
 
     public function run(array $params)
     {
+        // `--base=https://x` arrives as one key, which CLI::getOption() misses;
+        // parseParams() splits it (staging run 2026-12-04 refused the host).
+        [, $flags] = $this->parseParams($params);
+        $opt = static fn (string $k) => $flags[$k] ?? CLI::getOption($k);
         $routes = Services::routes();
         $routes->loadRoutes();
         $paths = PageCrawlService::crawlablePaths($routes->getRoutes('GET'));
-        $limit = (int) (CLI::getOption('limit') ?? 0);
+        $limit = (int) ($opt('limit') ?? 0);
         if ($limit > 0) {
             $paths = array_slice($paths, 0, $limit);
         }
 
-        if (CLI::getOption('list') !== null) {
+        if ($opt('list') !== null) {
             foreach ($paths as $p) {
                 CLI::write($p);
             }
@@ -52,7 +56,7 @@ class PageCrawl extends SafeBaseCommand
 
             return EXIT_ERROR;
         }
-        $base = rtrim((string) (CLI::getOption('base') ?? ''), '/');
+        $base = rtrim((string) ($opt('base') ?? ''), '/');
         $host = (string) parse_url($base, PHP_URL_HOST);
         if ($host === '' || ! in_array(strtolower($host), array_map('strtolower', FormSubmissionPolicy::allowedHostsFromEnv()), true)) {
             CLI::error('Base host must be listed in AIOPS_FORM_TEST_ALLOWED_HOSTS.');
@@ -86,7 +90,7 @@ class PageCrawl extends SafeBaseCommand
             $rows[] = ['path' => $path, 'status' => $status] + $c;
         }
 
-        if (CLI::getOption('json') !== null) {
+        if ($opt('json') !== null) {
             CLI::write((string) json_encode(['signed_in' => $session->isLoggedIn(), 'pages' => $rows], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
         } else {
             foreach ($rows as $r) {
