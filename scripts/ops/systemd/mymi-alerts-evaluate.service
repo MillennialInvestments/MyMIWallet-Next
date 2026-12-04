@@ -1,5 +1,5 @@
 [Unit]
-Description=MyMI Wallet: check open trade alerts against current prices (status updates only, sends nothing)
+Description=MyMI Wallet: refresh market prices, then check open trade alerts against them (status updates only, sends nothing)
 After=mysql.service network-online.target
 Wants=network-online.target
 
@@ -8,6 +8,8 @@ Type=oneshot
 User=www-data
 Group=www-data
 WorkingDirectory=/apps/TBI/www/mymiwallet/current
+# Refresh prices first; a failed refresh does not stop the alert check (it uses the newest stored price).
+ExecStartPre=-/usr/bin/php spark research:data:compile --limit=60
 ExecStart=/usr/bin/php spark alerts:evaluate --limit=200
 Nice=10
 TimeoutStartSec=5min
