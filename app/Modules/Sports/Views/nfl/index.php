@@ -4,6 +4,7 @@ use App\Modules\Sports\Libraries\GoldilocksEngine;
 use App\Modules\Sports\Libraries\Providers\NflverseStatsProvider;
 
 $picks ??= [];
+$gameSlate ??= [];
 $notice ??= null;
 $statsUpdated ??= null;
 $activePos ??= 'ALL';
@@ -87,25 +88,38 @@ $hasReal = in_array(NflverseStatsProvider::NAME, array_column($players, 'provide
     <?php elseif ($players === []): ?>
         <div class="alert alert-info">No game logs found for this filter. Load stats with <code>php spark sports:import --provider=nflverse</code> or sample data with <code>php spark sports:import --provider=sample</code>.</div>
     <?php else: ?>
-        <?php if ($picks !== []): ?>
+        <?php if ($gameSlate !== []): ?>
             <div class="card mb-3" id="sports-weekly-picks">
-                <div class="card-header"><strong>This week's Goldilocks picks</strong> <span class="text-muted small">from current sportsbook lines</span></div>
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0 sports-stack-lg" id="sports-picks-table">
-                        <thead><tr><th>Player</th><th>Matchup</th><th>Pick</th><th class="text-end">Model chance</th><th class="text-end">EV per $1</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
-                        <tbody>
-                        <?php foreach ($picks as $pk): $b = $pk['best']; ?>
-                            <tr class="<?= $b ? 'table-success' : '' ?>">
-                                <td class="sports-stack-title"><?= esc((string) $pk['player']['full_name']) ?> <span class="text-muted small"><?= esc((string) $pk['player']['team']) ?> (<?= esc((string) ($pk['player']['position'] ?? 'RB')) ?>)</span></td>
-                                <td data-label="Matchup">vs <?= esc((string) $pk['opponent']) ?><?php if ($pk['commence_time']): ?> <span class="text-muted small"><?= esc(date('D M j', strtotime($pk['commence_time'] . ' UTC'))) ?></span><?php endif; ?></td>
-                                <td data-label="Pick"><?= $b ? esc(ucfirst($b['side']) . ' ' . number_format($b['line'], 1) . ' ' . GoldilocksEngine::marketLabel($b['market']) . ' (' . GoldilocksEngine::formatOdds((int) $b['odds']) . ')') : 'Pass' ?></td>
-                                <td class="text-end" data-label="Model chance"><?= $b ? esc(number_format($b['model_prob'] * 100, 1)) . '%' : '–' ?></td>
-                                <td class="text-end" data-label="EV per $1"><?= $b ? esc(number_format($b['ev_per_dollar'], 3)) : '–' ?></td>
-                                <td class="sports-stack-action"><a class="btn btn-sm btn-outline-primary text-nowrap" href="<?= site_url('MyMISports/NFL/Player/' . (int) $pk['player']['id']) ?>">Details</a></td>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
+                <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span><strong>Next games</strong> <span class="text-muted small">soonest first, Goldilocks picks from current sportsbook lines</span></span>
+                </div>
+                <div class="list-group list-group-flush">
+                <?php foreach ($gameSlate as $slate): $g = $slate['game']; $top = array_values(array_filter($slate['picks'], static fn ($p) => $p['best'] !== null)); ?>
+                    <div class="list-group-item">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                            <div>
+                                <strong><?= esc($g['away_team']) ?> @ <?= esc($g['home_team']) ?></strong>
+                                <span class="text-muted small ms-1"><?= esc(\App\Modules\Sports\Libraries\SportsPropsService::kickoff($g['commence_time'])) ?></span>
+                                <?php if ($g['started']): ?><span class="badge bg-secondary ms-1">Started</span><?php endif; ?>
+                            </div>
+                            <a class="btn btn-sm btn-outline-primary" href="<?= site_url('MyMISports/NFL/Game/' . rawurlencode($g['event_id'])) ?>">All selections (<?= (int) $g['players'] ?>)</a>
+                        </div>
+                        <?php if ($top === []): ?>
+                            <div class="small text-muted">No Goldilocks pick in this game at current lines.</div>
+                        <?php else: ?>
+                            <ul class="list-unstyled small mb-0">
+                            <?php foreach (array_slice($top, 0, 3) as $pk): $b = $pk['best']; ?>
+                                <li class="py-1">
+                                    <a href="<?= site_url('MyMISports/NFL/Player/' . (int) $pk['player']['id']) ?>" class="fw-semibold"><?= esc((string) $pk['player']['full_name']) ?></a>
+                                    <span class="text-muted">(<?= esc((string) $pk['player']['team']) ?>)</span>:
+                                    <?= esc(ucfirst($b['side']) . ' ' . number_format($b['line'], 1) . ' ' . GoldilocksEngine::marketLabel($b['market']) . ' ' . GoldilocksEngine::formatOdds((int) $b['odds'])) ?>
+                                    <span class="text-muted">· <?= esc(number_format($b['model_prob'] * 100, 0)) ?>% model chance · EV <?= esc(number_format($b['ev_per_dollar'], 2)) ?> per $1</span>
+                                </li>
+                            <?php endforeach; ?>
+                            </ul>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
                 </div>
             </div>
         <?php endif; ?>

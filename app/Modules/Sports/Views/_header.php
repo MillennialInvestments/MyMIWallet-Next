@@ -15,7 +15,7 @@ $disclaimer = \App\Modules\Sports\Libraries\SportsPropsService::DISCLAIMER;
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
         <div>
             <h1 class="h3 mb-1 fw-bold"><?= esc($pageTitle ?? 'MyMI Sports & Prediction Intelligence Hub') ?></h1>
-            <p class="text-muted mb-0"><?= esc($pageSubtitle ?? 'Quantitative player prop distributions, non-custodial prediction markets, bankroll tracking, and crypto on-ramps.') ?></p>
+            <p class="text-muted mb-0"><?= esc($pageSubtitle ?? 'Player prop splits, prediction market odds, bet tracking and calculators.') ?></p>
         </div>
         <div class="d-flex flex-wrap gap-2 mt-2 mt-md-0">
             <a href="<?= site_url('My-Predictions') ?>" class="btn btn-sm btn-outline-primary">
@@ -23,9 +23,6 @@ $disclaimer = \App\Modules\Sports\Libraries\SportsPropsService::DISCLAIMER;
             </a>
             <a href="<?= site_url('My-Bets') ?>" class="btn btn-sm btn-outline-secondary">
                 <i class="bi bi-journal-check me-1"></i> My Bets
-            </a>
-            <a href="<?= site_url('My-Predictions/Onramp') ?>" class="btn btn-sm btn-outline-success">
-                <i class="bi bi-currency-exchange me-1"></i> Buy Crypto
             </a>
             <a href="<?= site_url('My-Predictions/Leaderboard') ?>" class="btn btn-sm btn-outline-warning text-dark">
                 <i class="bi bi-trophy me-1"></i> Leaderboard
@@ -39,8 +36,25 @@ $disclaimer = \App\Modules\Sports\Libraries\SportsPropsService::DISCLAIMER;
     <!-- Educational & Regulatory Disclaimer Alert -->
     <div class="alert alert-warning py-2 px-3 small d-flex align-items-center mb-3" role="note">
         <i class="bi bi-shield-exclamation me-2 fs-5 text-warning"></i>
-        <div><?= esc($disclaimer) ?> <strong>Strict Non-Custodial Policy:</strong> MyMI Wallet never holds betting pools or private keys. All prediction orders are signed directly in user self-custody wallets.</div>
+        <div><?= esc($disclaimer) ?> MyMI does not take bets or real-money orders. Prediction markets here are paper trading with virtual credits.</div>
     </div>
+
+    <?php
+    // Which league pages run on real feeds and which still show demo data.
+    $league = ['nba' => 'NBA', 'mlb' => 'MLB', 'nhl' => 'NHL', 'soccer' => 'SOCCER', 'college' => 'COLLEGE'][$activeTab] ?? null;
+    if ($league !== null):
+        $src = in_array($league, ['MLB', 'NHL'], true)
+            ? (new \App\Modules\Sports\Libraries\SportsPropsService(db_connect()))->leagueSource($league)
+            : ['is_demo' => true, 'attribution' => ''];
+    ?>
+        <?php if ($src['is_demo']): ?>
+            <div class="alert alert-light border sports-demo-banner py-2 px-3 small mb-3" role="note" id="sports-demo-banner">
+                <strong>Demo data.</strong> The players and numbers on this page are examples, not real stats<?= in_array($league, ['MLB', 'NHL'], true) ? ', until the first daily pull from the league feed finishes' : ', until a live feed for this league is approved' ?>. Don't use them for real decisions.
+            </div>
+        <?php else: ?>
+            <p class="small text-muted mb-2" id="sports-source-line"><?= esc($src['attribution']) ?>. Updated every morning.</p>
+        <?php endif; ?>
+    <?php endif; ?>
 
     <?php if (is_string($notice) && $notice !== ''): ?>
         <div class="alert alert-info py-2 px-3 alert-dismissible fade show" role="status" id="sports-notice">
@@ -50,7 +64,7 @@ $disclaimer = \App\Modules\Sports\Libraries\SportsPropsService::DISCLAIMER;
     <?php endif; ?>
 
     <!-- Main Navigation Tabs -->
-    <ul class="nav nav-tabs border-bottom mb-3" id="sports-main-tabs" role="tablist">
+    <ul class="nav nav-tabs border-bottom mb-3 sports-tabs-scroll" id="sports-main-tabs">
         <li class="nav-item">
             <a class="nav-link <?= $activeTab === 'nfl' ? 'active fw-bold' : 'text-secondary' ?>" href="<?= site_url('MyMISports/NFL') ?>">
                 <i class="bi bi-trophy me-1"></i> NFL
@@ -98,12 +112,7 @@ $disclaimer = \App\Modules\Sports\Libraries\SportsPropsService::DISCLAIMER;
         </li>
         <li class="nav-item">
             <a class="nav-link <?= $activeTab === 'leaderboard' ? 'active fw-bold' : 'text-secondary' ?>" href="<?= site_url('My-Predictions/Leaderboard') ?>">
-                <i class="bi bi-star-fill me-1 text-warning"></i> Social Leaderboard
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link <?= $activeTab === 'onramp' ? 'active fw-bold' : 'text-secondary' ?>" href="<?= site_url('My-Predictions/Onramp') ?>">
-                <i class="bi bi-cash-coin me-1 text-success"></i> Crypto On-Ramp
+                <i class="bi bi-star-fill me-1 text-warning"></i> Leaderboard
             </a>
         </li>
         <li class="nav-item">

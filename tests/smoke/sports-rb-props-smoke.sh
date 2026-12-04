@@ -88,13 +88,24 @@ php -r '
 
 # 5. Web route exists and is login-guarded
 if [ -n "${STAGING_AUTH:-}" ]; then
-  for path in /MyMISports/NFL /MyMISports/NFL/Player/1 "/MyMISports/NFL/API/Goldilocks?player_id=1"; do
+  for path in /MyMISports/NFL /MyMISports/NFL/Player/1 "/MyMISports/NFL/API/Goldilocks?player_id=1" /MyMISports/NFL/Game/abc12345 /My-Predictions /My-Bets/Odds /My-Bets/Value-Finder; do
     code=$(curl -s -o /dev/null -w '%{http_code}' -u "$STAGING_AUTH" "$BASE_URL$path")
     case "$code" in 301|302|303|307|401|403) ok "GET $path -> $code (routed, login required)";; *) bad "GET $path -> $code (expected a login redirect)";; esac
   done
 else
   echo "SKIP  web route check (set STAGING_AUTH=user:pass from ~/mymi-staging-credentials.txt)"
 fi
+
+# 6. Prediction markets: real prices load from Polymarket + Kalshi (free public APIs; needs outbound HTTPS)
+if grep -q 'sports:markets' "$OUT/list.txt" && grep -q 'sports:leagues' "$OUT/list.txt"; then ok "spark lists sports:markets and sports:leagues"
+else bad "sports:markets / sports:leagues missing from spark list"; fi
+spark sports:markets --json > "$OUT/markets.json" 2>&1
+php -r '
+  $m = json_decode(preg_replace("/^[^{]*/s", "", file_get_contents($argv[1])), true);
+  if (!is_array($m)) { exit(1); }
+  printf("      markets: polymarket=%d kalshi=%d settled=%d delisted=%d errors=%s\n", $m["polymarket"] ?? 0, $m["kalshi"] ?? 0, $m["settled"] ?? 0, $m["delisted"] ?? 0, json_encode($m["errors"] ?? []));
+  exit(in_array($m["status"] ?? "", ["PASS", "PARTIAL"], true) && (($m["polymarket"] ?? 0) + ($m["kalshi"] ?? 0)) > 0 ? 0 : 1);' "$OUT/markets.json"
+[ $? -eq 0 ] && ok "sports:markets loaded real prediction market prices" || bad "sports:markets failed (see $OUT/markets.json)"
 
 if [ "$KEEP_SAMPLE" != "1" ]; then
   spark sports:import --remove-sample --approve --json > "$OUT/remove.json" 2>&1 && ok "sample rows removed" || bad "sample removal failed"

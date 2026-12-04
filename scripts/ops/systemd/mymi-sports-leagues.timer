@@ -1,0 +1,10 @@
+[Unit]
+Description=Import NHL and MLB stats daily at 07:45 Chicago
+
+[Timer]
+OnCalendar=*-*-* 07:45:00 America/Chicago
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

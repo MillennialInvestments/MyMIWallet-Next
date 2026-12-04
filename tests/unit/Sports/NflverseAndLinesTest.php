@@ -299,4 +299,61 @@ final class NflverseAndLinesTest extends CIUnitTestCase
         $this->assertCount(32, $teams);
         fwrite(STDERR, "\nreal import: " . json_encode($r) . "\n");
     }
+
+    public function testGamePageListsEverySelectionAndSlateIsSoonestFirst(): void
+    {
+        $this->svc->import(new NflverseStatsProvider($this->fixture()));
+        Database::connect()->table('bf_sports_players')->where('external_id', '00-1')->update(['team' => 'LV']);
+        $calls = [];
+        $lines = new PropLinesService(Database::connect(), 'test-key', $this->oddsHttp($calls));
+        $lines->fetch();
+        // A later game with a player we have no stats for.
+        Database::connect()->table('bf_sports_prop_lines')->insert(['provider' => 'oddsapi', 'event_id' => 'ev9', 'commence_time' => gmdate('Y-m-d H:i:s', time() + 5 * 86400),
+            'home_team' => 'KC', 'away_team' => 'BUF', 'player_name' => 'Nobody Known', 'player_key' => 'nobody known', 'market' => 'rush_yds',
+            'bookmaker' => 'draftkings', 'line' => 60.5, 'over_odds' => -110, 'under_odds' => -110, 'fetched_at' => date('Y-m-d H:i:s')]);
+
+        $games = $lines->upcomingGames();
+        $this->assertSame(['ev1', 'ev9'], array_column(array_values(array_filter($games, static fn ($g) => ! $g['started'])), 'event_id'));
+
+        $slate = SportsPropsService::picksByGame($this->svc->weeklyPicks($lines), $games);
+        $this->assertSame('ev1', $slate[array_search('ev1', array_column(array_column($slate, 'game'), 'event_id'), true)]['game']['event_id']);
+
+        $game = $this->svc->gamePicks($lines, 'ev1');
+        $this->assertSame('LV', $game['game']['away_team']);
+        $this->assertCount(1, $game['picks']);
+        $this->assertSame('Runner Back', $game['picks'][0]['player']['full_name']);
+        $this->assertCount(2, $game['picks'][0]['lines'], 'rush and receiving lines for this game');
+
+        $later = $this->svc->gamePicks($lines, 'ev9');
+        $this->assertSame([], $later['picks']);
+        $this->assertSame(['Nobody Known'], $later['no_stats']);
+        $this->assertNull($this->svc->gamePicks($lines, 'nope')['game']);
+        $this->assertStringEndsWith(' ET', SportsPropsService::kickoff('2026-12-07 18:00:00'));
+    }
+
+    public function testLineShoppingAndEdgesUseOnlyStoredLines(): void
+    {
+        $shop = new \App\Modules\Sports\Libraries\LineShoppingService(Database::connect());
+        $this->assertSame([], $shop->board());
+        $this->assertSame([], $shop->edges());
+
+        $calls = [];
+        (new PropLinesService(Database::connect(), 'test-key', $this->oddsHttp($calls)))->fetch();
+        $board = $shop->board();
+        $rush = array_values(array_filter($board, static fn ($r) => $r['market'] === 'rush_yds'))[0];
+        $this->assertSame('fanduel', $rush['best_over_book'], 'lower over line wins');
+        $this->assertSame('draftkings', $rush['best_under_book'], 'higher under line wins');
+        $this->assertStringContainsString('1.0-yard line gap', (string) $rush['discrepancy']);
+
+        $edges = $shop->edges();
+        $this->assertSame(['middle'], array_values(array_unique(array_column($edges, 'type'))));
+
+        // Same line at both books with prices that add to under 100% => arbitrage.
+        $db = Database::connect();
+        $db->table('bf_sports_prop_lines')->where('bookmaker', 'fanduel')->update(['line' => 50.5, 'over_odds' => 110, 'under_odds' => -140]);
+        $db->table('bf_sports_prop_lines')->where('bookmaker', 'draftkings')->where('market', 'rush_yds')->update(['over_odds' => -140, 'under_odds' => 110]);
+        $edges = $shop->edges();
+        $this->assertSame('arbitrage', $edges[0]['type']);
+        $this->assertGreaterThan(0, $edges[0]['metric']);
+    }
 }

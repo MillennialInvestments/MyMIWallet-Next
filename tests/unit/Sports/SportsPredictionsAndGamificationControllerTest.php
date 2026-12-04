@@ -71,169 +71,116 @@ final class SportsPredictionsAndGamificationControllerTest extends CIUnitTestCas
         }
     }
 
-    public function testPredictionsRouteRendersForAuthenticatedUser(): void
+    private function seedMarket(string $status = 'active'): int
     {
-        $result = $this->withSession(['logged_in' => 42, 'userID' => 42])
-            ->get('MyMISports/Predictions');
+        $db = Database::connect();
+        $db->table('bf_sports_prediction_markets')->insert([
+            'provider' => 'polymarket', 'external_id' => 'test-market-' . $status, 'category' => 'Politics',
+            'title' => 'Will the test market resolve YES?', 'yes_price' => 0.6200, 'no_price' => 0.3800,
+            'volume_usd_24h' => 125000, 'total_liquidity_usd' => 50000, 'resolution_date' => gmdate('Y-m-d H:i:s', time() + 86400 * 30),
+            'status' => $status, 'chain' => 'polygon', 'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s'),
+        ]);
 
-        $result->assertOK();
-        $result->assertSee('Non-Custodial Prediction Markets Hub');
-        $result->assertSee('Polymarket');
-        $result->assertSee('Kalshi');
+        return (int) $db->insertID();
     }
 
-    public function testMyPredictionsAndPredictionsAliasRoutesRender(): void
+    public function testPredictionsRouteShowsRealMarketsAndPaperOnly(): void
     {
-        // Test /My-Predictions
-        $res1 = $this->withSession(['logged_in' => 42, 'userID' => 42])
-            ->get('My-Predictions');
-        $res1->assertOK();
-        $res1->assertSee('Non-Custodial Prediction Markets Hub');
+        $this->seedMarket();
+        $result = $this->withSession(['logged_in' => 42, 'userID' => 42])->get('MyMISports/Predictions');
 
-        // Test /Predictions redirects to /My-Predictions
-        $res2 = $this->withSession(['logged_in' => 42, 'userID' => 42])
-            ->get('Predictions');
-        $this->assertTrue($res2->isRedirect());
+        $result->assertOK();
+        $result->assertSee('Prediction Markets');
+        $result->assertSee('Will the test market resolve YES?');
+        $result->assertSee('Paper YES 62');
+        $result->assertDontSee('Web3 Self-Custody');
+        $result->assertDontSee('Construct Unsigned Transaction');
+        $result->assertDontSee('Federal Reserve cuts interest rates'); // old invented market is never seeded
+    }
+
+    public function testEmptyHubExplainsHowToLoadPrices(): void
+    {
+        $result = $this->withSession(['logged_in' => 42, 'userID' => 42])->get('My-Predictions');
+        $result->assertOK();
+        $result->assertSee('Market prices have not been loaded yet');
+
+        $res2 = $this->withSession(['logged_in' => 42, 'userID' => 42])->get('Predictions');
+        $this->assertTrue($res2->isOK() || $res2->isRedirect());
     }
 
     public function testMyBetsRoutesRender(): void
     {
-        // Test /My-Bets
-        $res1 = $this->withSession(['logged_in' => 42, 'userID' => 42])
-            ->get('My-Bets');
+        $res1 = $this->withSession(['logged_in' => 42, 'userID' => 42])->get('My-Bets');
         $res1->assertOK();
         $res1->assertSee('Sports Bet Tracker');
 
-        // Test /My-Bets/Odds
-        $res2 = $this->withSession(['logged_in' => 42, 'userID' => 42])
-            ->get('My-Bets/Odds');
+        $res2 = $this->withSession(['logged_in' => 42, 'userID' => 42])->get('My-Bets/Odds');
         $res2->assertOK();
-        $res2->assertSee('Multi-Book Line Shopping');
+        $res2->assertSee('Line Shopping');
+        $res2->assertSee('No upcoming lines are stored right now');
+        $res2->assertDontSee('Nikola Jokic');
 
-        // Test /My-Bets/Calculators
-        $res3 = $this->withSession(['logged_in' => 42, 'userID' => 42])
-            ->get('My-Bets/Calculators');
+        $res3 = $this->withSession(['logged_in' => 42, 'userID' => 42])->get('My-Bets/Calculators');
         $res3->assertOK();
         $res3->assertSee('Quantitative Sports Betting');
 
-        // Test /My-Bets/Settings
-        $res4 = $this->withSession(['logged_in' => 42, 'userID' => 42, 'user_id' => 42, 'cuID' => 42])
-            ->get('My-Bets/Settings');
+        $res4 = $this->withSession(['logged_in' => 42, 'userID' => 42, 'user_id' => 42, 'cuID' => 42])->get('My-Bets/Settings');
         $res4->assertOK();
         $res4->assertSee('Bring Your Own Keys');
     }
 
-    public function testLeaderboardRouteRendersForAuthenticatedUser(): void
+    public function testLeaderboardHasNoInventedTradersOrPrizes(): void
     {
-        $result = $this->withSession(['logged_in' => 42, 'userID' => 42])
-            ->get('MyMISports/Leaderboard');
+        $result = $this->withSession(['logged_in' => 42, 'userID' => 42])->get('MyMISports/Leaderboard');
 
         $result->assertOK();
-        $result->assertSee('Social Prediction Leaderboard');
-        $result->assertSee('Quantitative Strategy Challenge');
-        $result->assertSee('UIGEA § 5362');
+        $result->assertSee('Paper Trading Leaderboard');
+        $result->assertSee('No paper trades have settled yet');
+        $result->assertDontSee('AlphaSharp_99');
+        $result->assertDontSee('USDC');
     }
 
-    public function testOnrampRouteRendersForAuthenticatedUser(): void
+    public function testOnrampIsOff(): void
     {
-        $result = $this->withSession(['logged_in' => 42, 'userID' => 42])
-            ->get('MyMISports/Onramp');
+        $result = $this->withSession(['logged_in' => 42, 'userID' => 42])->get('MyMISports/Onramp');
+        $this->assertTrue($result->isRedirect());
 
-        $result->assertOK();
-        $result->assertSee('Licensed Crypto On-Ramp');
-        $result->assertSee('MoonPay');
-        $result->assertSee('Stripe');
-        $result->assertSee('OFAC');
-    }
-
-    public function testPlacePredictionOrderApi(): void
-    {
-        $result = $this->withSession(['logged_in' => 42, 'userID' => 42, 'user_id' => 42, 'cuID' => 42])
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->post('MyMISports/Predictions/Order', [
-                csrf_token()  => csrf_hash(),
-                'market_id'   => 1,
-                'outcome'     => 'YES',
-                'stake_usdc'  => 100.0,
-                'user_wallet' => '0x1234567890abcdef1234567890abcdef12345678',
-                'odds'        => 0.62,
-            ]);
-
-        $result->assertOK();
-        $json = json_decode($result->getJSON(), true);
-        $this->assertTrue($json['success']);
-        $this->assertSame('0x1234567890abcdef1234567890abcdef12345678', $json['order']['user_wallet']);
-        $this->assertSame(0.50, $json['order']['platform_fee_usdc']);
-    }
-
-    public function testOnrampCheckoutSanctionsBlock(): void
-    {
-        // Address on OFAC blacklist
-        $result = $this->withSession(['logged_in' => 42, 'userID' => 42, 'user_id' => 42, 'cuID' => 42])
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->post('MyMISports/Onramp/Checkout', [
-                csrf_token()         => csrf_hash(),
-                'crypto_asset'       => 'USDC',
-                'destination_wallet' => '0x7F367740f9273c52Aad32b3506B628B597B090b8',
-                'fiat_amount'        => 250.0,
-                'provider'           => 'moonpay',
-            ]);
-
-        $result->assertStatus(400);
-        $json = json_decode($result->getJSON(), true);
-        $this->assertFalse($json['success']);
-        $this->assertStringContainsString('sanctions_block', $json['message']);
-    }
-
-    public function testOnrampCheckoutSuccessWithCompliantAddress(): void
-    {
-        $result = $this->withSession(['logged_in' => 42, 'userID' => 42, 'user_id' => 42, 'cuID' => 42])
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->post('MyMISports/Onramp/Checkout', [
-                csrf_token()         => csrf_hash(),
-                'crypto_asset'       => 'USDC',
-                'destination_wallet' => '0x9999999999999999999999999999999999999999',
-                'fiat_amount'        => 250.0,
-                'provider'           => 'moonpay',
-            ]);
-
-        $result->assertOK();
-        $json = json_decode($result->getJSON(), true);
-        $this->assertTrue($json['success']);
-        $this->assertStringContainsString('buy.moonpay.com', $json['checkout_url']);
-        $this->assertSame(2.50, $json['platform_fee_earned']);
-    }
-
-    public function testMyPredictionsOrderAndOnrampEndpoints(): void
-    {
-        // Test POST /My-Predictions/Order
-        $res1 = $this->withSession(['logged_in' => 42, 'userID' => 42, 'user_id' => 42, 'cuID' => 42])
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->post('My-Predictions/Order', [
-                csrf_token()  => csrf_hash(),
-                'market_id'   => 1,
-                'outcome'     => 'YES',
-                'stake_usdc'  => 50.0,
-                'user_wallet' => '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
-            ]);
-        $res1->assertOK();
-        $json1 = json_decode($res1->getJSON(), true);
-        $this->assertTrue($json1['success']);
-        $this->assertSame(0.25, $json1['order']['platform_fee_usdc']);
-
-        // Test POST /My-Predictions/Onramp/Checkout
         $res2 = $this->withSession(['logged_in' => 42, 'userID' => 42, 'user_id' => 42, 'cuID' => 42])
             ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->post('My-Predictions/Onramp/Checkout', [
-                csrf_token()         => csrf_hash(),
-                'crypto_asset'       => 'USDC',
-                'destination_wallet' => '0x8888888888888888888888888888888888888888',
-                'fiat_amount'        => 100.0,
-                'provider'           => 'stripe',
-            ]);
-        $res2->assertOK();
-        $json2 = json_decode($res2->getJSON(), true);
-        $this->assertTrue($json2['success']);
-        $this->assertStringContainsString('crypto.stripe.com', $json2['checkout_url']);
+            ->post('My-Predictions/Onramp/Checkout', [csrf_token() => csrf_hash(), 'crypto_asset' => 'USDC',
+                'destination_wallet' => '0x9999999999999999999999999999999999999999', 'fiat_amount' => 250.0, 'provider' => 'moonpay']);
+        $res2->assertStatus(403);
+        $this->assertStringNotContainsString('moonpay.com', (string) $res2->getJSON());
+    }
+
+    public function testRealMoneyOrderEndpointsAreOff(): void
+    {
+        $id = $this->seedMarket();
+        foreach (['MyMISports/Predictions/Order', 'My-Predictions/Order', 'My-Predictions/Confirm'] as $url) {
+            $res = $this->withSession(['logged_in' => 42, 'userID' => 42, 'user_id' => 42, 'cuID' => 42])
+                ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+                ->post($url, [csrf_token() => csrf_hash(), 'market_id' => $id, 'outcome' => 'YES', 'stake_usdc' => 50.0, 'order_id' => 1, 'tx_hash' => '0xabc']);
+            $res->assertStatus(403);
+            $json = json_decode((string) $res->getJSON(), true);
+            $this->assertFalse($json['success']);
+        }
+        $this->assertSame(0, Database::connect()->table('bf_sports_prediction_orders')->countAllResults());
+    }
+
+    public function testPaperTradeEndpoint(): void
+    {
+        $id = $this->seedMarket();
+        $res = $this->withSession(['logged_in' => 42, 'userID' => 42, 'user_id' => 42, 'cuID' => 42])
+            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+            ->post('My-Predictions/Paper-Trade', [csrf_token() => csrf_hash(), 'market_id' => $id, 'outcome' => 'NO', 'amount_credits' => 38]);
+        $res->assertOK();
+        $json = json_decode((string) $res->getJSON(), true);
+        $this->assertTrue($json['success']);
+        $this->assertEqualsWithDelta(100.0, $json['shares'], 0.01); // 38 credits at 0.38 = 100 shares
+
+        $bad = $this->withSession(['logged_in' => 42, 'userID' => 42, 'user_id' => 42, 'cuID' => 42])
+            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+            ->post('My-Predictions/Paper-Trade', [csrf_token() => csrf_hash(), 'market_id' => $this->seedMarket('delisted'), 'outcome' => 'YES', 'amount_credits' => 10]);
+        $bad->assertStatus(400);
     }
 }

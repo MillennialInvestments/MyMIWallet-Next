@@ -1,0 +1,13 @@
+[Unit]
+Description=MyMI Wallet: import real NHL and MLB game logs from the leagues' free public APIs
+After=mysql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/apps/TBI/www/mymiwallet/current
+ExecStart=/usr/bin/php spark sports:leagues --league all
+Nice=10
+TimeoutStartSec=30min
