@@ -81,6 +81,26 @@ while (count($rows) < min(3, count($markets))) {
         </div>
     </div>
 
+    <?php if (! empty($report['personalized_quant'])): ?>
+        <?php $pq = $report['personalized_quant']; ?>
+        <div class="alert alert-warning-subtle border border-warning-subtle py-2 px-3 mb-3 rounded-3 d-flex flex-wrap justify-content-between align-items-center gap-2" id="sports-personalized-quant">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-sliders text-warning fs-5"></i>
+                <div>
+                    <strong class="text-dark">Personalized Quant Model Active:</strong>
+                    <span class="text-muted small">Weights: Form (<?= (int) $pq['weights']['form'] ?>%), Matchup (<?= (int) $pq['weights']['matchup'] ?>%), Home/Away (<?= (int) $pq['weights']['home_away'] ?>%), Venue (<?= (int) $pq['weights']['venue'] ?>%).</span>
+                    <a href="<?= site_url('My-Bets/Settings') ?>" class="small ms-1">Customize</a>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 small">
+                <span class="badge bg-white text-dark border font-monospace">Baseline: <?= esc((string) $pq['baseline_projection']) ?></span>
+                <i class="bi bi-arrow-right text-muted"></i>
+                <span class="badge bg-success text-white font-monospace">Personalized: <?= esc((string) $pq['personalized_projection']) ?> (<?= $pq['edge_shift_pct'] >= 0 ? '+' : '' ?><?= esc((string) $pq['edge_shift_pct']) ?>%)</span>
+                <span class="badge bg-secondary-subtle text-dark"><?= esc((string) $pq['dominant_driver']) ?></span>
+            </div>
+        </div>
+    <?php endif; ?>
+
     <?php if ($gold !== null): ?>
         <div class="card mb-3 border-<?= $gold['best'] ? 'success' : 'secondary' ?>" id="sports-goldilocks-result">
             <div class="card-header"><strong>Goldilocks vs <?= esc((string) $opp['team']) ?></strong>
@@ -116,9 +136,10 @@ while (count($rows) < min(3, count($markets))) {
                     </table>
                 </div>
                 <?php if ($gold['candidates'] !== []): ?>
+                    <?php $trackBook = ! empty($bookLines['bookmaker']) ? \App\Modules\Sports\Libraries\LineShoppingService::bookName((string) $bookLines['bookmaker']) : 'DraftKings'; ?>
                     <div class="table-responsive">
                         <table class="table table-sm table-striped mb-0 sports-stack-lg" id="sports-candidates">
-                            <thead><tr><th>Bet</th><th class="text-end">Odds</th><th class="text-end">Model chance</th><th class="text-end">Priced chance (no vig)</th><th class="text-end">Edge</th><th class="text-end">EV per $1</th><th>Goldilocks?</th></tr></thead>
+                            <thead><tr><th>Bet</th><th class="text-end">Odds</th><th class="text-end">Model chance</th><th class="text-end">Priced chance (no vig)</th><th class="text-end">Edge</th><th class="text-end">EV per $1</th><th>Goldilocks?</th><th class="text-end">Track</th></tr></thead>
                             <tbody>
                             <?php foreach ($gold['candidates'] as $c): ?>
                                 <tr class="<?= $c['goldilocks'] ? 'table-success' : '' ?>">
@@ -129,6 +150,20 @@ while (count($rows) < min(3, count($markets))) {
                                     <td class="text-end" data-label="Edge"><?= esc(number_format($c['edge'] * 100, 1)) ?> pts</td>
                                     <td class="text-end" data-label="EV per $1"><?= esc(number_format($c['ev_per_dollar'], 3)) ?></td>
                                     <td data-label="Goldilocks?"><?= $c['goldilocks'] ? 'Yes' : esc(implode('; ', $c['why_not'])) ?></td>
+                                    <td class="text-end sports-stack-action" data-label="Track">
+                                        <form method="post" action="<?= site_url('My-Bets/Create') ?>" class="d-inline">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="sport" value="NFL">
+                                            <input type="hidden" name="sportsbook" value="<?= esc($trackBook, 'attr') ?>">
+                                            <input type="hidden" name="bet_type" value="Prop">
+                                            <input type="hidden" name="event_description" value="<?= esc((string) $p['team'] . ' vs ' . (string) $opp['team'], 'attr') ?>">
+                                            <input type="hidden" name="selection" value="<?= esc((string) $p['full_name'] . ' ' . ucfirst($c['side']) . ' ' . number_format((float) $c['line'], 1) . ' ' . GoldilocksEngine::marketLabel($c['market']), 'attr') ?>">
+                                            <input type="hidden" name="line" value="<?= esc((string) $c['line'], 'attr') ?>">
+                                            <input type="hidden" name="odds" value="<?= (int) $c['odds'] ?>">
+                                            <input type="hidden" name="stake_amount" value="50.00">
+                                            <button type="submit" class="btn btn-sm btn-outline-success py-0 px-2">Track</button>
+                                        </form>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                             </tbody>

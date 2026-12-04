@@ -75,7 +75,7 @@ class PredictionMarketsService
      *
      * @return list<array<string,mixed>>
      */
-    public function listMarkets(?string $category = null, ?string $provider = 'all'): array
+    public function listMarkets(?string $category = null, ?string $provider = 'all', ?string $search = null): array
     {
         if (! $this->tablesReady()) {
             return [];
@@ -87,6 +87,13 @@ class PredictionMarketsService
         }
         if ($provider !== null && $provider !== 'all' && $provider !== '') {
             $b->where('provider', strtolower(trim($provider)));
+        }
+        $cleanSearch = trim((string) ($search ?? ''));
+        if ($cleanSearch !== '') {
+            $b->groupStart()
+                ->like('title', $cleanSearch)
+                ->orLike('description', $cleanSearch)
+                ->groupEnd();
         }
 
         return $b->orderBy('volume_usd_24h', 'DESC')->get()->getResultArray();
@@ -357,7 +364,7 @@ class PredictionMarketsService
         $now = date('Y-m-d H:i:s');
         $row = $this->db->table(GamificationLeaderboardService::TABLE)
             ->where('user_id', $userId)
-            ->where('season_year', 2025)
+            ->where('season_year', GamificationLeaderboardService::SEASON_KEY)
             ->get()
             ->getRowArray();
 
@@ -367,7 +374,7 @@ class PredictionMarketsService
                 'username'          => 'User_' . $userId,
                 'avatar_badge'      => 'rookie',
                 'tier_level'        => 1,
-                'season_year'       => 2025,
+                'season_year'       => GamificationLeaderboardService::SEASON_KEY,
                 'virtual_bankroll'  => 2500.00,
                 'total_predictions' => 1,
                 'won_predictions'   => 0,
@@ -399,7 +406,7 @@ class PredictionMarketsService
      *
      * @return list<array<string,mixed>>
      */
-    public function listUserOrders(int $userId, ?string $mode = 'all'): array
+    public function listUserOrders(int $userId, ?string $mode = 'all', ?string $tradeStatus = 'all'): array
     {
         if ($userId <= 0 || ! $this->tablesReady()) {
             return [];
@@ -414,6 +421,12 @@ class PredictionMarketsService
             $b->where('o.is_paper_trade', 1);
         } elseif ($mode === 'web3') {
             $b->where('o.is_paper_trade', 0);
+        }
+
+        if ($tradeStatus === 'open') {
+            $b->where('o.status', 'confirmed');
+        } elseif ($tradeStatus === 'settled') {
+            $b->whereIn('o.status', ['won', 'lost', 'void']);
         }
 
         return $b->orderBy('o.id', 'DESC')

@@ -11,10 +11,10 @@ $pageURIA							= $pageURIA ?? '';
 $pageURIB							= $pageURIB ?? '';
 $page_title							= str_replace("-", " ", $pageURIB);
 
-$getCoinValue						= $getCoinValue;
-$getInitialCoinValue				= $getInitialCoinValue;
-$initial_coin_value 				= $getCoinValue->initial_coin_value ?? 0;
-$initial_available_coins            = $getCoinValue->available_coins ?? 0; // No number_format() here
+$getCoinValue						= $getCoinValue ?? null;
+$getInitialCoinValue				= $getInitialCoinValue ?? null;
+$initial_coin_value 				= is_object($getCoinValue) ? ($getCoinValue->initial_coin_value ?? 0) : (is_array($getCoinValue) ? ($getCoinValue['initial_coin_value'] ?? 0) : 0);
+$initial_available_coins            = is_object($getCoinValue) ? ($getCoinValue->available_coins ?? 0) : (is_array($getCoinValue) ? ($getCoinValue['available_coins'] ?? 0) : 0); // No number_format() here
 $initial_percent_increase           = 0.25;
 $initial_percent_increase_num       = $initial_percent_increase * 100;
 $initial_new_available_coins        = $initial_available_coins * $initial_percent_increase; // Calculation on non-formatted number

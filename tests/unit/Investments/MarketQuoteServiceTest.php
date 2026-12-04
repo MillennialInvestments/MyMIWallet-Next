@@ -65,4 +65,53 @@ final class MarketQuoteServiceTest extends CIUnitTestCase
         $this->assertStringContainsString("'bf_market_snapshots'", $src);
         $this->assertStringContainsString('tableExists', $src);
     }
+
+    public function testAddSourceColumnMigrationUpgradesLegacyMarketSnapshotsTable(): void
+    {
+        require_once APPPATH . 'Database/Migrations/2026-12-04-000500_AddSourceColumnToMarketSnapshots.php';
+
+        $db = \Config\Database::connect();
+        $prefix = $db->getPrefix();
+        $db->setPrefix('');
+        $db->resetDataCache();
+
+        try {
+            $db->query('DROP TABLE IF EXISTS bf_market_snapshots');
+            $db->query('CREATE TABLE bf_market_snapshots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                symbol VARCHAR(20),
+                price NUMERIC,
+                created_at DATETIME
+            )');
+
+            $migration = new \App\Database\Migrations\AddSourceColumnToMarketSnapshots(\Config\Database::forge());
+            $migration->up();
+
+            $columns = array_map(
+                static fn ($f): string => strtolower((string) (is_object($f) ? $f->name : $f['name'])),
+                $db->getFieldData('bf_market_snapshots')
+            );
+            $this->assertContains('source', $columns);
+
+            // Idempotent repeat up() and clean down()
+            $migration->up();
+            $migration->down();
+            $columnsAfterDown = array_map(
+                static fn ($f): string => strtolower((string) (is_object($f) ? $f->name : $f['name'])),
+                $db->getFieldData('bf_market_snapshots')
+            );
+            $this->assertNotContains('source', $columnsAfterDown);
+        } finally {
+            $db->query('DROP TABLE IF EXISTS bf_market_snapshots');
+            $db->setPrefix($prefix);
+            $db->resetDataCache();
+        }
+    }
+
+    public function testMarketDataCompileGuardsSourceColumnBeforeInsert(): void
+    {
+        $src = (string) file_get_contents(APPPATH . 'Commands/Research/MarketDataCompile.php');
+        $this->assertStringContainsString("getFieldData('bf_market_snapshots')", $src);
+        $this->assertStringContainsString('$hasSourceColumn', $src);
+    }
 }

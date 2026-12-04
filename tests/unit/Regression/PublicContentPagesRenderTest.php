@@ -137,6 +137,27 @@ final class PublicContentPagesRenderTest extends CIUnitTestCase
         }
     }
 
+    public function testGoldControllersInitializeMyMIGoldModelAndRenderSafeGoldView(): void
+    {
+        foreach ([
+            'app/Modules/Blog/Controllers/HowItWorks.php',
+            'app/Modules/Blog/Controllers/EarningsController.php',
+            'app/Modules/Advertise/Controllers/FeaturesController.php',
+            'app/Modules/Blog/Controllers/HowItWorksController.php',
+        ] as $rel) {
+            $src = (string) file_get_contents(ROOTPATH . $rel);
+            $this->assertStringNotContainsString('//         $this->MyMIGoldModel', $src, $rel . ' leaves MyMIGoldModel commented out');
+            $this->assertStringNotContainsString('// $this->MyMIGoldModel = new MyMIGoldModel()', $src, $rel . ' leaves MyMIGoldModel commented out');
+        }
+
+        $html = view('App\Modules\Blog\Views\HowItWorks\MyMI_Gold', [
+            'getCoinValue'        => ['current_value' => '0.01'],
+            'getInitialCoinValue' => null,
+            'siteSettings'        => config('SiteSettings'),
+        ]);
+        $this->assertStringContainsString('MyMI', $html);
+    }
+
     /**
      * @param list<string> $dirs
      * @return list<string>

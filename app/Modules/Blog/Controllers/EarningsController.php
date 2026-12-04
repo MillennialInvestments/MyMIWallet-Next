@@ -41,7 +41,7 @@ class EarningsController extends UserController
         $this->request                                  = Services::request(); 
         $this->uri                                      = $this->request->getUri(); 
 //         $this->MyMIAnalytics                            = new MyMIAnalytics(); // replaced by BaseController getter
-//         $this->MyMIGoldModel                            = new MyMIGoldModel(); // replaced by BaseController getter
+        $this->MyMIGoldModel                            = new MyMIGoldModel();
         $this->pageSEOModel                             = new PageSEOModel();
         $this->subscribeModel                           = new SubscribeModel();
         $this->userModel                                = new UserModel();
@@ -339,36 +339,50 @@ class EarningsController extends UserController
     }
 
     public function MyMIGold() {
-        $getCoinValue = $this->MyMIGoldModel->getCoinValue(); 
-        $getInitialCoinValue = $this->MyMIGoldModel->getInitialCoinValue(); 
-        
+        $goldModel = $this->MyMIGoldModel ??= new MyMIGoldModel();
+        $getCoinValue = ['current_value' => '0.00'];
+        $getInitialCoinValue = null;
+        try {
+            $getCoinValue = $goldModel->getCoinValue();
+            $getInitialCoinValue = $goldModel->getInitialCoinValue();
+        } catch (\Throwable $e) {
+            log_message('error', 'EarningsController::MyMIGold value fetch failed: {msg}', ['msg' => $e->getMessage()]);
+        }
+
         $uri = $this->request->getUri();
-    
+
         $viewFileData = [
             'getCoinValue' => $getCoinValue,
             'getInitialCoinValue' => $getInitialCoinValue
         ];
         // Merge site settings with other data
         $data = array_merge($this->getViewFileData($uri), $viewFileData);
-    
+
         // Pass the structured data array to the view
         $content = view('App\Modules\Blog\Views\HowItWorks\MyMI_Gold', $data);
         return $this->renderPage('Home', 'Automated', $content);
     }
 
     public function PurchaseMyMIGold() {
-        $getCoinValue = $this->MyMIGoldModel->getCoinValue(); 
-        $getInitialCoinValue = $this->MyMIGoldModel->getInitialCoinValue(); 
-        
+        $goldModel = $this->MyMIGoldModel ??= new MyMIGoldModel();
+        $getCoinValue = ['current_value' => '0.00'];
+        $getInitialCoinValue = null;
+        try {
+            $getCoinValue = $goldModel->getCoinValue();
+            $getInitialCoinValue = $goldModel->getInitialCoinValue();
+        } catch (\Throwable $e) {
+            log_message('error', 'EarningsController::PurchaseMyMIGold value fetch failed: {msg}', ['msg' => $e->getMessage()]);
+        }
+
         $uri = $this->request->getUri();
-    
+
         $viewFileData = [
             'getCoinValue' => $getCoinValue,
             'getInitialCoinValue' => $getInitialCoinValue
         ];
         // Merge site settings with other data
         $data = array_merge($this->getViewFileData($uri), $viewFileData);
-    
+
         // Pass the structured data array to the view
         $content = view('App\Modules\Blog\Views\HowItWorks\Purchase_MyMI_Gold', $data);
         return $this->renderPage('Home', 'Automated', $content);

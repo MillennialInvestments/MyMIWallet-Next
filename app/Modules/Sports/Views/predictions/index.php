@@ -5,21 +5,40 @@
  *
  * @var list<array> $markets
  * @var list<array> $userOrders
+ * @var bool        $hasAnyPaperOrders
+ * @var int         $totalPaperOrders
  * @var list<string> $categories
  * @var string $activeCategory
  * @var string $activeProvider
+ * @var string $activeTradeStatus
+ * @var string $searchQuery
  * @var float $paperBalance
  * @var string|null $lastSynced
  * @var string $attribution
  */
 $markets ??= [];
 $userOrders ??= [];
+$hasAnyPaperOrders ??= ($userOrders !== []);
+$totalPaperOrders ??= count($userOrders);
 $categories ??= [];
 $activeCategory ??= 'all';
 $activeProvider ??= 'all';
+$activeTradeStatus ??= 'all';
+$searchQuery ??= '';
 $paperBalance ??= 1000.00;
 $lastSynced ??= null;
 $attribution ??= '';
+$buildPmUrl = static function (array $overrides = []) use ($activeCategory, $activeProvider, $activeTradeStatus, $searchQuery): string {
+    $params = array_merge([
+        'category'     => $activeCategory,
+        'provider'     => $activeProvider,
+        'trade_status' => $activeTradeStatus,
+        'q'            => $searchQuery,
+    ], $overrides);
+    $clean = array_filter($params, static fn ($v) => $v !== '' && $v !== 'all');
+
+    return site_url('My-Predictions') . ($clean !== [] ? '?' . http_build_query($clean) : '');
+};
 $fmtPct = static fn (float $p): string => number_format($p * 100, $p * 100 < 1 || $p * 100 > 99 ? 1 : 0);
 $fmtUsd = static function (float $v): string {
     if ($v >= 1_000_000) {
@@ -61,6 +80,7 @@ $statusLabel = [
     </div>
 
     <form method="get" action="<?= site_url('My-Predictions') ?>" class="d-flex flex-wrap align-items-center gap-2 mb-3" id="predictions-filter">
+        <input type="hidden" name="trade_status" value="<?= esc($activeTradeStatus, 'attr') ?>">
         <label class="small fw-semibold text-muted mb-0" for="pm-category">Category</label>
         <select name="category" id="pm-category" class="form-select form-select-sm w-auto js-autosubmit">
             <option value="all">All</option>
@@ -74,14 +94,47 @@ $statusLabel = [
             <option value="polymarket" <?= $activeProvider === 'polymarket' ? 'selected' : '' ?>>Polymarket</option>
             <option value="kalshi" <?= $activeProvider === 'kalshi' ? 'selected' : '' ?>>Kalshi</option>
         </select>
-        <noscript><button type="submit" class="btn btn-sm btn-secondary">Filter</button></noscript>
+        <div class="input-group input-group-sm" style="width: 240px;">
+            <input type="search" name="q" value="<?= esc($searchQuery, 'attr') ?>" class="form-control" placeholder="Search contracts..." aria-label="Search prediction markets">
+            <button type="submit" class="btn btn-outline-secondary">Search</button>
+        </div>
+        <?php if ($activeCategory !== 'all' || $activeProvider !== 'all' || $searchQuery !== ''): ?>
+            <a href="<?= site_url('My-Predictions') ?>" class="small text-decoration-none">Clear</a>
+        <?php endif; ?>
+        <span class="small text-muted ms-auto"><?= count($markets) ?> active contract<?= count($markets) === 1 ? '' : 's' ?></span>
     </form>
 
-    <?php if ($userOrders !== []): ?>
-        <div class="card shadow-sm border-0 mb-4">
+    <?php if ($hasAnyPaperOrders || $userOrders !== []): ?>
+        <?php
+        $totalStakedOpenOrShown = 0.0;
+        $totalMarkShown = 0.0;
+        foreach ($userOrders as $o) {
+            $side = (string) $o['outcome'];
+            $nowPrice = $side === 'YES' ? (float) ($o['market_yes'] ?? 0) : (float) ($o['market_no'] ?? 0);
+            $isOpen = $o['status'] === 'confirmed';
+            $totalStakedOpenOrShown += (float) $o['total_amount_usd'];
+            $totalMarkShown += $isOpen ? (float) $o['shares_count'] * $nowPrice : (float) $o['settled_payout'];
+        }
+        $unrealizedNet = round($totalMarkShown - $totalStakedOpenOrShown, 2);
+        ?>
+        <div class="card shadow-sm border-0 mb-4" id="paper-trades-card">
             <div class="card-header bg-white py-3 border-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <h2 class="h5 mb-0 fw-bold">My paper trades</h2>
-                <a href="<?= site_url('My-Predictions/Leaderboard') ?>" class="small">Leaderboard</a>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <h2 class="h5 mb-0 fw-bold">My paper trades</h2>
+                    <?php if ($userOrders !== []): ?>
+                        <span class="badge bg-<?= $unrealizedNet >= 0 ? 'success' : 'danger' ?>-subtle text-<?= $unrealizedNet >= 0 ? 'success' : 'danger' ?> border font-monospace">
+                            Mark vs staked: <?= $unrealizedNet >= 0 ? '+' : '' ?><?= number_format($unrealizedNet, 2) ?>
+                        </span>
+                    <?php endif; ?>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Filter paper trades by status">
+                        <a href="<?= esc($buildPmUrl(['trade_status' => 'all']), 'attr') ?>" class="btn btn-<?= $activeTradeStatus === 'all' ? 'secondary' : 'outline-secondary' ?>">All (<?= (int) $totalPaperOrders ?>)</a>
+                        <a href="<?= esc($buildPmUrl(['trade_status' => 'open']), 'attr') ?>" class="btn btn-<?= $activeTradeStatus === 'open' ? 'secondary' : 'outline-secondary' ?>">Open</a>
+                        <a href="<?= esc($buildPmUrl(['trade_status' => 'settled']), 'attr') ?>" class="btn btn-<?= $activeTradeStatus === 'settled' ? 'secondary' : 'outline-secondary' ?>">Settled</a>
+                    </div>
+                    <a href="<?= site_url('My-Predictions/Leaderboard') ?>" class="small">Leaderboard</a>
+                </div>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0 sports-stack-lg">
@@ -97,24 +150,30 @@ $statusLabel = [
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($userOrders as $o): ?>
-                            <?php
-                            $side = (string) $o['outcome'];
-                            $nowPrice = $side === 'YES' ? (float) ($o['market_yes'] ?? 0) : (float) ($o['market_no'] ?? 0);
-                            $isOpen = $o['status'] === 'confirmed';
-                            $value = $isOpen ? (float) $o['shares_count'] * $nowPrice : (float) $o['settled_payout'];
-                            [$label, $color] = $statusLabel[$o['status']] ?? [ucfirst((string) $o['status']), 'secondary'];
-                            ?>
+                        <?php if ($userOrders === []): ?>
                             <tr>
-                                <td class="fw-semibold" data-label="Market"><?= esc($o['market_title'] ?? 'Market') ?></td>
-                                <td data-label="Side"><span class="badge bg-<?= $side === 'YES' ? 'success' : 'danger' ?>"><?= esc($side) ?></span></td>
-                                <td class="text-end font-monospace" data-label="Bought at"><?= $fmtPct((float) $o['share_price']) ?>¢</td>
-                                <td class="text-end font-monospace" data-label="Now"><?= $isOpen ? $fmtPct($nowPrice) . '¢' : '—' ?></td>
-                                <td class="text-end font-monospace" data-label="Staked"><?= number_format((float) $o['total_amount_usd'], 2) ?></td>
-                                <td class="text-end font-monospace fw-bold" data-label="Value / paid"><?= number_format($value, 2) ?></td>
-                                <td class="text-center" data-label="Status"><span class="badge bg-<?= $color ?>-subtle text-dark border"><?= esc($label) ?></span></td>
+                                <td colspan="7" class="text-center text-muted py-4">No paper trades in this view. <a href="<?= esc($buildPmUrl(['trade_status' => 'all']), 'attr') ?>">Show all paper trades</a>.</td>
                             </tr>
-                        <?php endforeach; ?>
+                        <?php else: ?>
+                            <?php foreach ($userOrders as $o): ?>
+                                <?php
+                                $side = (string) $o['outcome'];
+                                $nowPrice = $side === 'YES' ? (float) ($o['market_yes'] ?? 0) : (float) ($o['market_no'] ?? 0);
+                                $isOpen = $o['status'] === 'confirmed';
+                                $value = $isOpen ? (float) $o['shares_count'] * $nowPrice : (float) $o['settled_payout'];
+                                [$label, $color] = $statusLabel[$o['status']] ?? [ucfirst((string) $o['status']), 'secondary'];
+                                ?>
+                                <tr>
+                                    <td class="fw-semibold" data-label="Market"><?= esc($o['market_title'] ?? 'Market') ?></td>
+                                    <td data-label="Side"><span class="badge bg-<?= $side === 'YES' ? 'success' : 'danger' ?>"><?= esc($side) ?></span></td>
+                                    <td class="text-end font-monospace" data-label="Bought at"><?= $fmtPct((float) $o['share_price']) ?>¢</td>
+                                    <td class="text-end font-monospace" data-label="Now"><?= $isOpen ? $fmtPct($nowPrice) . '¢' : '—' ?></td>
+                                    <td class="text-end font-monospace" data-label="Staked"><?= number_format((float) $o['total_amount_usd'], 2) ?></td>
+                                    <td class="text-end font-monospace fw-bold" data-label="Value / paid"><?= number_format($value, 2) ?></td>
+                                    <td class="text-center" data-label="Status"><span class="badge bg-<?= $color ?>-subtle text-dark border"><?= esc($label) ?></span></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
                     </tbody>
                 </table>
             </div>
@@ -125,7 +184,9 @@ $statusLabel = [
     <div class="row g-3 mb-4">
         <?php if ($markets === []): ?>
             <div class="col-12 text-center py-5 text-muted">
-                <?= $lastSynced === null ? 'Market prices have not been loaded yet. Use "Refresh prices" to pull them now.' : 'No open markets match this filter.' ?>
+                <?= ($lastSynced === null && $activeCategory === 'all' && $activeProvider === 'all' && $searchQuery === '')
+                    ? 'Market prices have not been loaded yet. Use "Refresh prices" to pull them now.'
+                    : 'No open markets match this filter.' ?>
             </div>
         <?php else: ?>
             <?php foreach ($markets as $m): ?>

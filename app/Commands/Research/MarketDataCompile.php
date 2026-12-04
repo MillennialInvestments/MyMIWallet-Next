@@ -47,6 +47,15 @@ class MarketDataCompile extends SafeBaseCommand
         }
 
         $service = new MarketQuoteService();
+        $hasSourceColumn = false;
+        if (! $dryRun) {
+            $columns = array_map(
+                static fn ($f): string => strtolower((string) (is_object($f) ? ($f->name ?? '') : ($f['name'] ?? ''))),
+                $db->getFieldData('bf_market_snapshots')
+            );
+            $hasSourceColumn = in_array('source', $columns, true);
+        }
+
         $ok = 0;
         $missed = [];
         $now = date('Y-m-d H:i:s');
@@ -61,12 +70,15 @@ class MarketDataCompile extends SafeBaseCommand
                 CLI::write(sprintf('%-10s %12.4f  %s', $symbol, $quote['price'], $quote['source']));
                 continue;
             }
-            $db->table('bf_market_snapshots')->insert([
+            $row = [
                 'symbol'     => $symbol,
                 'price'      => $quote['price'],
-                'source'     => $quote['source'],
                 'created_at' => $now,
-            ]);
+            ];
+            if ($hasSourceColumn) {
+                $row['source'] = $quote['source'];
+            }
+            $db->table('bf_market_snapshots')->insert($row);
         }
 
         CLI::write(sprintf('Market snapshots: %d updated, %d missed%s%s', $ok, count($missed), $missed ? ' (' . implode(', ', $missed) . ')' : '', $dryRun ? ' [dry run]' : ''));
