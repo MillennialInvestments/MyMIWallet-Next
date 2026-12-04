@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Libraries\TbiChat\TbiChatLink;
+use App\Libraries\TbiChat\TbiChatPortfolio;
 use CodeIgniter\HTTP\RedirectResponse;
 use Config\Services;
 use Throwable;
@@ -41,7 +42,15 @@ class AIChatController extends BaseController
         } catch (Throwable $e) {
             log_message('warning', 'tbi_chat name lookup failed: {err}', ['err' => $e->getMessage()]);
         }
-        $link = $chat->linkFor($userId, $tier, time(), $firstName);
+        // Portfolio grant (Phase 4): signed here from this session's member id with
+        // a MyMI-only key, so the chat can read only this member's own totals.
+        $grant = null;
+        try {
+            $grant = TbiChatPortfolio::fromEnv()->grant($userId, time());
+        } catch (Throwable $e) {
+            log_message('warning', 'tbi_chat portfolio grant failed: {err}', ['err' => $e->getMessage()]);
+        }
+        $link = $chat->linkFor($userId, $tier, time(), $firstName, $grant);
         if ($link === null) {
             return redirect()->to(site_url('/Dashboard'))
                 ->with('error', 'The AI chat is not available yet. Please try again later.');
