@@ -1,0 +1,10 @@
+[Unit]
+Description=Check open trade alerts every 15 minutes during US market hours
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 13..21:00/15:00 UTC
+RandomizedDelaySec=60
+Persistent=false
+
+[Install]
+WantedBy=timers.target
