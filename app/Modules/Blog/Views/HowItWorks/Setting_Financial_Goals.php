@@ -1,5 +1,9 @@
 <?php
 
+$uri    = $uri ?? service('uri');
+$socialMedia = $socialMedia ?? config('SocialMedia');
+$cuID   = $cuID ?? 0;
+$beta   = $beta ?? 0;
 $registerType = $uri->getSegment(1);
 
 if ($registerType === 'Investor') {

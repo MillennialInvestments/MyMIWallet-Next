@@ -212,6 +212,35 @@ final class PublicContentPagesRenderTest extends CIUnitTestCase
         $this->assertStringContainsString('API/Discord/sharingGuide', $viewHtml);
     }
 
+    public function testPublicBlogViewsRenderSafelyWithoutReportingOrUri(): void
+    {
+        service('session');
+        foreach ([
+            'App\Modules\Blog\Views\NewsAndUpdates\Integrating_With_Plaid',
+            'App\Modules\Blog\Views\NewsAndUpdates\The_Roadmap_To_The_Future_Of_Finance',
+            'App\Modules\Blog\Views\Investing\The_Beginners_Guide_To_Option_Trading',
+            'App\Modules\Blog\Views\Investing\The_Fundamentals_Of_Investing',
+            'App\Modules\Blog\Views\Investing\Tips_For_Effective_Investment_Portfolio_Management',
+            'App\Modules\Blog\Views\HowItWorks\Registering_An_Account',
+            'App\Modules\Blog\Views\HowItWorks\Determining_Your_Financial_Goals',
+            'App\Modules\Blog\Views\HowItWorks\Setting_Financial_Goals',
+            'App\Modules\Blog\Views\HowItWorks\Personal_Budgeting',
+            'App\Modules\Blog\Views\HowItWorks\Investment_Portfolio_Management',
+            'App\Modules\Blog\Views\HowItWorks\MyMI_Gold',
+            'App\Modules\Blog\Views\HowItWorks\Purchase_MyMI_Gold',
+            'App\Modules\Blog\Views\HowItWorks\Daily_Financial_News',
+            'App\Modules\Blog\Views\HowItWorks\Features_And_Plans',
+            'App\Modules\Blog\Views\HowItWorks\Manage_Finances',
+            'App\Modules\Blog\Views\HowItWorks\Discord',
+            'App\Modules\Blog\Views\HowItWorks\Streaming',
+            'App\Modules\Blog\Views\PersonalBudgeting\Importance_Of_Personal_Financial_Budgeting',
+            'App\Modules\Blog\Views\IRS\IRS_Expanded_Home_Energy_Tax_Credits',
+        ] as $viewName) {
+            $html = view($viewName);
+            $this->assertNotSame('', trim($html), $viewName . ' rendered empty');
+        }
+    }
+
     /**
      * @param list<string> $dirs
      * @return list<string>

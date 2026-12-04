@@ -1,4 +1,7 @@
 <?php
+$uri                    = $uri ?? service('uri');
+$cuID                   = $cuID ?? 0;
+$beta                   = $beta ?? 0;
 $registerType           = $uri->getSegment(1);
 if ($registerType === 'Investor') {
     $title		        = 'Register An Investor Account';
@@ -10,24 +13,20 @@ if (empty($cuID)) {
         $btnURL         = site_url('/Free/register'); 
     } elseif ($beta === 1) {
         $btnURL         = site_url('/Beta/register'); 
+    } else {
+        $btnURL         = site_url('/Free/register');
     }
     $btnText            = 'Register Now';
 } else {
     $btnURL             = site_url('/Dashboard'); 
     $btnText            = 'Dashboard';
 }
-$reporting = $_SESSION['reporting'] ?? [
-    'totalActiveUsers'    => 0,
-    'totalWalletsCreated' => 0,
-    'totalTradesTracked'  => 0,
-    'totalActivePartners' => 0,
-    'totalApprovedAssets' => 0,
-];
-$totalActiveUsers       = $reporting['totalActiveUsers'];
-$totalWalletsCreated    = $reporting['totalWalletsCreated'];
-$totalTradesTracked     = $reporting['totalTradesTracked'];
-$totalActivePartners    = $reporting['totalActivePartners'];
-$totalApprovedAssets    = $reporting['totalApprovedAssets'];
+$reporting = is_array($reporting ?? null) ? $reporting : ($_SESSION['reporting'] ?? []);
+$totalActiveUsers       = $reporting['totalActiveUsers'] ?? 0;
+$totalWalletsCreated    = $reporting['totalWalletsCreated'] ?? 0;
+$totalTradesTracked     = $reporting['totalTradesTracked'] ?? 0;
+$totalActivePartners    = $reporting['totalActivePartners'] ?? 0;
+$totalApprovedAssets    = $reporting['totalApprovedAssets'] ?? 0;
 $subViewData            = array(
     'title'             => $title,
     'registerType'      => $registerType,

@@ -1,4 +1,8 @@
 <?php
+$uri = $uri ?? service('uri');
+$socialMedia = $socialMedia ?? config('SocialMedia');
+$cuID = $cuID ?? 0;
+$beta = $beta ?? 0;
 $registerType = $uri->getSegment(1);
 $title = $registerType === 'Investor' ? 'Register An Investor Account' : 'Register An Investor Account Free!';
 $btnURL = empty($cuID) ? ($beta === 0 ? site_url('/Free/register') : site_url('/Beta/register')) : site_url('/Dashboard');
@@ -28,7 +32,7 @@ $btnText = empty($cuID) ? 'Register Now' : 'Dashboard';
               </p>
               <div class="content">
                 <div class="ratio ratio-16x9 mb-5">
-                  <iframe width="560" height="315" src="<?= $socialMedia->promotional_yt_video ?>" 
+                  <iframe width="560" height="315" src="<?= esc($socialMedia->promotional_yt_video ?? '', 'attr') ?>"
                           title="Introduction to MyMI Wallet" frameborder="0" allow="autoplay; clipboard-write; 
                           gyroscope; picture-in-picture; web-share" allowfullscreen>
                   </iframe>
