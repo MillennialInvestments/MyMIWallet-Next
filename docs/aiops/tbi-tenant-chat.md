@@ -48,6 +48,7 @@ until the owner sets the paid-AI list and a monthly dollar cap.
 | `TBI_CHAT_SIGNING_KEY` | the same value as `TENANT_MYMI_SIGNING_KEY` in the TBI app's `shared/.env` (32+ bytes) |
 | `TBI_CHAT_URL` | optional, default `https://chat.mymiwallet.com` (must be https) |
 | `TBI_CHAT_ISSUER` | optional, default `https://www.mymiwallet.com` (must match the TBI tenant registry) |
+| `TBI_CHAT_PORTFOLIO` | `on` to answer the chat's read-only portfolio request (Phase 4, default `off`) |
 
 While it is off, the sidebar item is hidden and `/AI-Chat` returns to the
 dashboard with "The AI chat is not available yet".
@@ -77,7 +78,7 @@ two hours, or at once when the TBI side turns `TENANT_MYMI_ENABLED=off`.
 
 - Usage reporting from the TBI ledger back to MyMI: done 2026-11-28
   (`php spark tbichat:usage`, see above).
-- Read-only finance tools (Phase 4) under a separate review.
+- Read-only finance tools (Phase 4): built 2026-12-04, see below.
 
 ## First name and usage report (2026-11-28)
 
@@ -97,3 +98,27 @@ two hours, or at once when the TBI side turns `TENANT_MYMI_ENABLED=off`.
   reach its own public address, set `TBI_CHAT_REPORT_RESOLVE` to the chat
   host's local IP; TLS is still checked against chat.mymiwallet.com.
   Needs TBI timothyburks PR #2085 deployed.
+
+## Portfolio summary for the chat (Phase 4, 2026-12-04)
+
+A signed-in member can tick **My MyMI summary** under the chat box. For that
+one message the chat on TBI asks MyMI for the member's own totals:
+
+`GET /API/TbiChat/portfolio` with `Authorization: Bearer <token>`
+(`App\Controllers\Api\TbiChatPortfolioController`, `App\Libraries\TbiChat\TbiChatPortfolio`).
+
+- The token is HS256 with `TBI_CHAT_SIGNING_KEY`, signed by the chat:
+  `iss https://chat.mymiwallet.com` (`TBI_CHAT_URL`), `aud` = the host the
+  request reached, `tenant mymi`, `scope portfolio.read`, `sub` = member id,
+  at most 120 s, `jti` used once (cache). The member id comes only from this
+  token, never from the query string or a cookie. MyMI's own sign-in link
+  token cannot read it (wrong issuer, audience and scope).
+- The answer is totals only, built from the dashboard's executive summary
+  (cached 120 s): net worth, assets, debts, cash/investments/crypto/available
+  credit, this month's income/spending/net, tracked positions value, gain/loss,
+  count, and the top 10 symbols by share. No account names, numbers,
+  institutions, transactions or project data. Logs hold the member id and
+  refusal reasons only, never amounts.
+- Off (404) until `TBI_CHAT_ENABLED=on` and `TBI_CHAT_PORTFOLIO=on`. Turning
+  it off again makes the chat answer without the summary ("Could not read").
+- No write path exists: no trades, transfers or wallet actions from chat.

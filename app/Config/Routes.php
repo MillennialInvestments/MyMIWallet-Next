@@ -2810,6 +2810,10 @@ $routes->group('Admin/Tax', ['namespace' => '\\App\\Modules\\Management\\TaxAdmi
 // Read-only ops snapshot for the TBI AIOps watch. Its own token (MYMI_OPS_STATUS_TOKEN), GET only.
 $routes->get('API/Ops/watch-status', '\App\Controllers\Ops\OpsStatusController::index', ['filter' => 'opsStatusToken']);
 
+// MyMI AI chat on TBI AIOps, Phase 4: the chat member's own totals, read-only.
+// The signed bearer token (TbiChatPortfolio) names the member; off until TBI_CHAT_PORTFOLIO=on.
+$routes->get('API/TbiChat/portfolio', '\App\Controllers\Api\TbiChatPortfolioController::show');
+
 $routes->group('API/Ops', ['namespace' => '\App\Modules\APIs\Controllers', 'filter' => 'internalToken'], static function ($routes) {
     $routes->get('healthcheck', '\App\Modules\Ops\Controllers\OpsController::healthcheck');
     $routes->post('app/update', '\App\Modules\Ops\Controllers\OpsController::appUpdate');
