@@ -146,7 +146,7 @@ Each run is recorded in `bf_sports_feed_runs` (migration `2026-12-04-000300_Crea
 
 ### API-Sports is the primary source (Tim's choice, 2026-12-04)
 
-When `API_SPORTS_KEY` is set, `sports:leagues` loads NBA, soccer and college football from API-Sports (`ApiSportsLeagueImporter`). The dedicated keys above are only used when it is not set. The free API-Sports plan allows 100 requests a day per sport, and the imports stay well under that:
+The dedicated keys above are used first. API-Sports (`API_SPORTS_KEY`, `ApiSportsLeagueImporter`) is only a fallback for a league whose own key is not set, because the free API-Sports plan only covers older seasons (2022 to 2024). The free plan allows 100 requests a day per sport, and the imports stay well under that:
 
 | League | Requests per run | What it loads |
 | --- | --- | --- |
