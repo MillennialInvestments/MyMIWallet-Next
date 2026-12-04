@@ -187,4 +187,29 @@ final class SportsPropsServiceTest extends CIUnitTestCase
         }
         $this->assertTrue(class_exists(SportsController::class));
     }
+
+    public function testNflPlayerReportComputesPersonalizedQuantWithoutOpponent(): void
+    {
+        $this->svc->import(CsvStatsProvider::sample());
+        $alpha = $this->svc->findPlayer('Alpha');
+        $weights = [
+            'quant_form_weight'      => 0.50,
+            'quant_matchup_weight'   => 0.30,
+            'quant_home_away_weight' => 0.15,
+            'quant_venue_weight'     => 0.05,
+        ];
+
+        $report = $this->svc->playerReport((int) $alpha['id'], null, null, [], $weights);
+        $this->assertNotNull($report);
+        $this->assertArrayHasKey('personalized_quant', $report);
+        $this->assertEqualsWithDelta(50.0, $report['personalized_quant']['weights']['form'], 0.01);
+
+        $html = view('App\\Modules\\Sports\\Views\\nfl\\player', ['report' => $report, 'lines' => []]);
+        $this->assertStringContainsString('Personalized Quant Model Active', $html);
+
+        $lines = [['market' => 'rush_yds', 'line' => 70.5, 'over_odds' => -115, 'under_odds' => -105]];
+        $withOpp = $this->svc->playerReport((int) $alpha['id'], null, 'KC', $lines, $weights);
+        $htmlWithOpp = view('App\\Modules\\Sports\\Views\\nfl\\player', ['report' => $withOpp, 'lines' => $lines]);
+        $this->assertStringContainsString('My-Bets/Create', $htmlWithOpp);
+    }
 }

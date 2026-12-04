@@ -56,6 +56,21 @@ $types = [
                             <div class="fw-bold mb-2"><?= esc($e['metric_label']) ?>:
                                 <?= $e['type'] === 'middle' ? esc(number_format($e['metric'], 1)) : esc(number_format($e['metric'], 1)) . '%' ?></div>
                             <p class="small text-muted mb-0"><?= esc($e['rationale']) ?></p>
+                            <?php if (($e['type'] ?? '') === 'value' && isset($e['track_odds'])): ?>
+                                <form method="post" action="<?= site_url('My-Bets/Create') ?>" class="mt-3">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="sport" value="<?= esc((string) ($e['sport'] ?? 'NFL'), 'attr') ?>">
+                                    <input type="hidden" name="sportsbook" value="<?= esc((string) ($e['track_book'] ?? 'DraftKings'), 'attr') ?>">
+                                    <input type="hidden" name="bet_type" value="Prop">
+                                    <input type="hidden" name="event_description" value="<?= esc((string) ($e['event'] ?? ''), 'attr') ?>">
+                                    <input type="hidden" name="selection" value="<?= esc((string) ($e['player'] . ' ' . ($e['track_side'] ?? '') . ' ' . number_format((float) ($e['track_line'] ?? 0), 1) . ' ' . $e['market_label']), 'attr') ?>">
+                                    <input type="hidden" name="line" value="<?= esc((string) ($e['track_line'] ?? ''), 'attr') ?>">
+                                    <input type="hidden" name="odds" value="<?= (int) $e['track_odds'] ?>">
+                                    <input type="hidden" name="stake_amount" value="50.00">
+                                    <input type="hidden" name="notes" value="<?= esc('+EV Radar: +' . number_format((float) $e['metric'], 1) . '% EV', 'attr') ?>">
+                                    <button type="submit" class="btn btn-outline-success btn-sm w-100">Track in My Bets</button>
+                                </form>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>

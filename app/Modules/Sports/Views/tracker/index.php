@@ -108,11 +108,16 @@ $currency = $summary['currency'] ?? 'USD';
                     </select>
 
                     <select name="sport" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
-                        <option value="all" <?= ($filters['sport'] ?? 'all') === 'all' ? 'selected' : '' ?>>All Sports</option>
+                        <option value="all" <?= strcasecmp((string) ($filters['sport'] ?? 'all'), 'all') === 0 ? 'selected' : '' ?>>All Sports</option>
                         <option value="NFL" <?= ($filters['sport'] ?? '') === 'NFL' ? 'selected' : '' ?>>NFL Football</option>
                         <option value="NBA" <?= ($filters['sport'] ?? '') === 'NBA' ? 'selected' : '' ?>>NBA Basketball</option>
                         <option value="MLB" <?= ($filters['sport'] ?? '') === 'MLB' ? 'selected' : '' ?>>MLB Baseball</option>
                         <option value="NHL" <?= ($filters['sport'] ?? '') === 'NHL' ? 'selected' : '' ?>>NHL Hockey</option>
+                        <option value="CFB" <?= ($filters['sport'] ?? '') === 'CFB' ? 'selected' : '' ?>>College Football</option>
+                        <option value="CBB" <?= ($filters['sport'] ?? '') === 'CBB' ? 'selected' : '' ?>>College Basketball</option>
+                        <option value="SOCCER" <?= ($filters['sport'] ?? '') === 'SOCCER' ? 'selected' : '' ?>>Soccer</option>
+                        <option value="MMA" <?= ($filters['sport'] ?? '') === 'MMA' ? 'selected' : '' ?>>MMA / UFC</option>
+                        <option value="OTHER" <?= ($filters['sport'] ?? '') === 'OTHER' ? 'selected' : '' ?>>Other</option>
                     </select>
 
                     <select name="sportsbook" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
@@ -294,7 +299,9 @@ $currency = $summary['currency'] ?? 'USD';
                                 <option value="Spread">Point Spread</option>
                                 <option value="Moneyline">Moneyline</option>
                                 <option value="Total">Game Total / Over-Under</option>
+                                <option value="SGP">Same-Game Parlay (SGP)</option>
                                 <option value="Parlay">Parlay</option>
+                                <option value="Arbitrage">Arbitrage</option>
                                 <option value="Futures">Futures</option>
                             </select>
                         </div>

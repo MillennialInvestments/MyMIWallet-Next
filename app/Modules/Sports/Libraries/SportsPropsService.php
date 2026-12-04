@@ -382,6 +382,7 @@ final class SportsPropsService
                 'attribution' => $provider === Providers\NflverseStatsProvider::NAME ? Providers\NflverseStatsProvider::ATTRIBUTION : null],
         ];
 
+        $defense = null;
         if ($opponent !== null && $opponent !== '' && $season !== null) {
             $opponent = strtoupper($opponent);
             // Upcoming game: use the most recent rank we have for that defense.
@@ -415,7 +416,9 @@ final class SportsPropsService
                 $key = $pos === 'QB' ? 'pass_yds' : ($pos === 'WR' || $pos === 'TE' ? 'rec_yds' : 'rush_yds');
                 $recentAvg = array_sum(array_column($recent, $key)) / count($recent);
             }
-            $defRank = (int) ($defense['rush_def_rank'] ?? 16);
+            $defRank = ($pos === 'QB' || $pos === 'WR' || $pos === 'TE')
+                ? (int) ($defense['pass_def_rank'] ?? 16)
+                : (int) ($defense['rush_def_rank'] ?? 16);
             $report['personalized_quant'] = self::evaluateQuantProjection($baseline, $customQuantWeights, [
                 'recent_avg' => $recentAvg,
                 'season_avg' => $baseline,

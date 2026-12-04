@@ -52,18 +52,25 @@ class FeaturesController extends UserController
     }
 
     public function MyMIGold() {
-        $getCoinValue = $this->MyMIGoldModel->getCoinValue(); 
-        $getInitialCoinValue = $this->MyMIGoldModel->getInitialCoinValue(); 
-        
+        $this->MyMIGoldModel ??= new MyMIGoldModel();
+        $getCoinValue = ['current_value' => '0.00'];
+        $getInitialCoinValue = null;
+        try {
+            $getCoinValue = $this->MyMIGoldModel->getCoinValue();
+            $getInitialCoinValue = $this->MyMIGoldModel->getInitialCoinValue();
+        } catch (\Throwable $e) {
+            log_message('error', 'FeaturesController::MyMIGold value fetch failed: {msg}', ['msg' => $e->getMessage()]);
+        }
+
         $uri = $this->request->getUri();
-    
+
         $viewFileData = [
             'getCoinValue' => $getCoinValue,
             'getInitialCoinValue' => $getInitialCoinValue
         ];
         // Merge site settings with other data
         $data = array_merge($this->getViewFileData($uri), $viewFileData);
-    
+
         // Pass the structured data array to the view
         $content = view('App\Modules\Advertise\Views\Features\MyMI_Gold', $data);
         return $this->renderPage('Features', 'Automated', $content);

@@ -412,29 +412,34 @@ class HowItWorksController extends UserController
      */
     public function MyMIGold(): ResponseInterface
     {
-        $data = [
-            'pageTitle' => 'MyMI Gold | How It Works | MyMI Wallet',
-            'goldValue' => null,
-            'getInitialCoinValue' => null
-        ];
+        $this->commonData();
+        $data = array_merge($this->data, [
+            'pageTitle'           => 'MyMI Gold | How It Works | MyMI Wallet',
+            'goldValue'           => ['current_value' => '0.00'],
+            'getCoinValue'        => ['current_value' => '0.00'],
+            'getInitialCoinValue' => null,
+        ]);
 
         if ($this->myMIGold && method_exists($this->myMIGold, 'getCoinValue')) {
             try {
-                $data['goldValue'] = $this->myMIGold->getCoinValue();
+                $val = $this->myMIGold->getCoinValue();
+                $data['goldValue'] = $val;
+                $data['getCoinValue'] = $val;
             } catch (\Throwable $e) {
                 log_message('error', 'MyMIGold value fetch failed: {msg}', ['msg' => $e->getMessage()]);
             }
         }
 
-        if ($this->MyMIGoldModel && method_exists($this->MyMIGoldModel, 'getInitialCoinValue')) {
+        $goldModel = $this->MyMIGoldModel ?? (class_exists(MyMIGoldModel::class) ? new MyMIGoldModel() : null);
+        if ($goldModel && method_exists($goldModel, 'getInitialCoinValue')) {
             try {
-                $data['getInitialCoinValue'] = $this->MyMIGoldModel->getInitialCoinValue();
+                $data['getInitialCoinValue'] = $goldModel->getInitialCoinValue();
             } catch (\Throwable $e) {
                 log_message('error', 'Initial coin value fetch failed: {msg}', ['msg' => $e->getMessage()]);
             }
         }
 
-        return $this->renderPublic('App\Modules\Blog\Views\HowItWorks\MyMI_Gold', $this->data);
+        return $this->renderPublic('App\Modules\Blog\Views\HowItWorks\MyMI_Gold', $data);
     }
 
     public function PersonalBudgeting()
@@ -450,16 +455,23 @@ class HowItWorksController extends UserController
     }
 
     public function PurchaseMyMIGold(): ResponseInterface {
-        $getCoinValue = $this->MyMIGoldModel->getCoinValue();
-        $getInitialCoinValue = $this->MyMIGoldModel->getInitialCoinValue();
-        
-        $uri = $this->uri;
-    
-        $data = [
-            'getCoinValue' => $getCoinValue,
-            'getInitialCoinValue' => $getInitialCoinValue
-        ];
-    
+        $goldModel = $this->MyMIGoldModel ??= new MyMIGoldModel();
+        $getCoinValue = ['current_value' => '0.00'];
+        $getInitialCoinValue = null;
+        try {
+            $getCoinValue = $goldModel->getCoinValue();
+            $getInitialCoinValue = $goldModel->getInitialCoinValue();
+        } catch (\Throwable $e) {
+            log_message('error', 'PurchaseMyMIGold value fetch failed: {msg}', ['msg' => $e->getMessage()]);
+        }
+
+        $this->commonData();
+        $data = array_merge($this->data, [
+            'pageTitle'           => 'Purchase MyMI Gold | How It Works | MyMI Wallet',
+            'getCoinValue'        => $getCoinValue,
+            'getInitialCoinValue' => $getInitialCoinValue,
+        ]);
+
         // Pass the structured data array to the view
         return $this->renderPublic('App\Modules\Blog\Views\HowItWorks\Purchase_MyMI_Gold', $data);
     }

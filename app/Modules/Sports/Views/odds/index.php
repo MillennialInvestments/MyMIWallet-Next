@@ -42,7 +42,7 @@ $cell = static function (?array $b, string $side): string {
             <div class="table-responsive">
                 <table class="table table-sm table-hover align-middle mb-0 sports-stack-lg">
                     <thead class="table-light small text-uppercase text-muted">
-                        <tr><th>Player</th><th>Market</th><th class="text-center">DraftKings over / under</th><th class="text-center">FanDuel over / under</th><th>Best over</th><th>Best under</th><th>Note</th></tr>
+                        <tr><th>Player</th><th>Market</th><th class="text-center">DraftKings over / under</th><th class="text-center">FanDuel over / under</th><th>Best over</th><th>Best under</th><th>Note</th><th class="text-end">Track</th></tr>
                     </thead>
                     <tbody>
                     <?php foreach ($g['rows'] as $row): $dk = $row['books']['draftkings'] ?? null; $fd = $row['books']['fanduel'] ?? null; ?>
@@ -54,6 +54,36 @@ $cell = static function (?array $b, string $side): string {
                             <td class="small" data-label="Best over"><?= $row['best_over'] ? esc($cell($row['best_over'], 'over') . ' ' . LineShoppingService::bookName((string) $row['best_over_book'])) : '–' ?></td>
                             <td class="small" data-label="Best under"><?= $row['best_under'] ? esc($cell($row['best_under'], 'under') . ' ' . LineShoppingService::bookName((string) $row['best_under_book'])) : '–' ?></td>
                             <td class="small" data-label="Note"><?= esc((string) ($row['discrepancy'] ?? '')) ?></td>
+                            <td class="text-end text-nowrap sports-stack-action" data-label="Track">
+                                <?php if (! empty($row['best_over']['over_odds'])): ?>
+                                    <form method="post" action="<?= site_url('My-Bets/Create') ?>" class="d-inline">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="sport" value="NFL">
+                                        <input type="hidden" name="sportsbook" value="<?= esc(LineShoppingService::bookName((string) $row['best_over_book']), 'attr') ?>">
+                                        <input type="hidden" name="bet_type" value="Prop">
+                                        <input type="hidden" name="event_description" value="<?= esc((string) $row['event'], 'attr') ?>">
+                                        <input type="hidden" name="selection" value="<?= esc((string) ($row['name'] . ' Over ' . number_format((float) $row['best_over']['line'], 1) . ' ' . $row['market_label']), 'attr') ?>">
+                                        <input type="hidden" name="line" value="<?= esc((string) $row['best_over']['line'], 'attr') ?>">
+                                        <input type="hidden" name="odds" value="<?= (int) $row['best_over']['over_odds'] ?>">
+                                        <input type="hidden" name="stake_amount" value="50.00">
+                                        <button type="submit" class="btn btn-sm btn-outline-success py-0 px-2" title="Log best Over to My Bets">Over</button>
+                                    </form>
+                                <?php endif; ?>
+                                <?php if (! empty($row['best_under']['under_odds'])): ?>
+                                    <form method="post" action="<?= site_url('My-Bets/Create') ?>" class="d-inline">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="sport" value="NFL">
+                                        <input type="hidden" name="sportsbook" value="<?= esc(LineShoppingService::bookName((string) $row['best_under_book']), 'attr') ?>">
+                                        <input type="hidden" name="bet_type" value="Prop">
+                                        <input type="hidden" name="event_description" value="<?= esc((string) $row['event'], 'attr') ?>">
+                                        <input type="hidden" name="selection" value="<?= esc((string) ($row['name'] . ' Under ' . number_format((float) $row['best_under']['line'], 1) . ' ' . $row['market_label']), 'attr') ?>">
+                                        <input type="hidden" name="line" value="<?= esc((string) $row['best_under']['line'], 'attr') ?>">
+                                        <input type="hidden" name="odds" value="<?= (int) $row['best_under']['under_odds'] ?>">
+                                        <input type="hidden" name="stake_amount" value="50.00">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary py-0 px-2" title="Log best Under to My Bets">Under</button>
+                                    </form>
+                                <?php endif; ?>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>

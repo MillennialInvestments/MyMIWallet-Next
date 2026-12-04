@@ -183,4 +183,23 @@ final class SportsPredictionsAndGamificationControllerTest extends CIUnitTestCas
             ->post('My-Predictions/Paper-Trade', [csrf_token() => csrf_hash(), 'market_id' => $this->seedMarket('delisted'), 'outcome' => 'YES', 'amount_credits' => 10]);
         $bad->assertStatus(400);
     }
+
+    public function testPredictionSearchAndTradeStatusFilterPreserveFilterCard(): void
+    {
+        $id = $this->seedMarket();
+        $this->withSession(['logged_in' => 42, 'userID' => 42, 'user_id' => 42, 'cuID' => 42])
+            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+            ->post('My-Predictions/Paper-Trade', [csrf_token() => csrf_hash(), 'market_id' => $id, 'outcome' => 'YES', 'amount_credits' => 31]);
+
+        $filtered = $this->withSession(['logged_in' => 42, 'userID' => 42, 'user_id' => 42, 'cuID' => 42])
+            ->get('My-Predictions?trade_status=settled&q=NonExistentSlug');
+        $filtered->assertOK();
+        $filtered->assertSee('No paper trades in this view');
+        $filtered->assertSee('No open markets match this filter');
+
+        $matched = $this->withSession(['logged_in' => 42, 'userID' => 42, 'user_id' => 42, 'cuID' => 42])
+            ->get('My-Predictions?q=resolve%20YES');
+        $matched->assertOK();
+        $matched->assertSee('Will the test market resolve YES?');
+    }
 }

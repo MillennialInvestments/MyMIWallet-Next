@@ -192,7 +192,9 @@ class SportsController extends UserController
             }
         }
 
-        $report = $svc->playerReport($playerId, $this->seasonParam(), $opponent, $lines);
+        $userId = $this->activeUserId();
+        $quantWeights = $userId > 0 ? $this->betTracker()->getUserSettings($userId) : null;
+        $report = $svc->playerReport($playerId, $this->seasonParam(), $opponent, $lines, $quantWeights);
         if ($report === null) {
             return $this->response->setStatusCode(404)->setBody('Player not found.');
         }
@@ -290,7 +292,9 @@ class SportsController extends UserController
         }
 
         $playerId = (int) ($this->request->getGet('player_id') ?? 0);
-        $report = $playerId > 0 ? $svc->playerReport($playerId, $this->seasonParam(), $this->opponentParam(), $this->linesParam()) : null;
+        $userId = $this->activeUserId();
+        $quantWeights = $userId > 0 ? $this->betTracker()->getUserSettings($userId) : null;
+        $report = $playerId > 0 ? $svc->playerReport($playerId, $this->seasonParam(), $this->opponentParam(), $this->linesParam(), $quantWeights) : null;
         if ($report === null) {
             return $this->response->setStatusCode(404)->setJSON(['status' => 'error', 'message' => 'Player not found.']);
         }
@@ -874,26 +878,39 @@ class SportsController extends UserController
         if (! in_array($provider, ['all', 'polymarket', 'kalshi'], true)) {
             $provider = 'all';
         }
+        $searchQuery = trim((string) ($this->request->getGet('q') ?? ''));
+        $tradeStatus = strtolower(trim((string) ($this->request->getGet('trade_status') ?? 'all')));
+        if (! in_array($tradeStatus, ['all', 'open', 'settled'], true)) {
+            $tradeStatus = 'all';
+        }
 
         $markets = $svc->listMarkets(
             $category === 'all' || $category === '' ? null : $category,
-            $provider === 'all' ? null : $provider
+            $provider === 'all' ? null : $provider,
+            $searchQuery === '' ? null : $searchQuery
         );
-        $userOrders = $userId > 0 ? $svc->listUserOrders($userId, 'paper') : [];
+        $allPaperOrders = $userId > 0 ? $svc->listUserOrders($userId, 'paper', 'all') : [];
+        $userOrders = $tradeStatus === 'all'
+            ? $allPaperOrders
+            : ($userId > 0 ? $svc->listUserOrders($userId, 'paper', $tradeStatus) : []);
         $paperBalance = $userId > 0 ? $svc->getPaperBalance($userId) : 1000.00;
 
         return $this->renderTheme('App\Modules\Sports\Views\predictions\index', [
-            'pageTitle'      => 'Prediction Markets',
-            'markets'        => $markets,
-            'userOrders'     => $userOrders,
-            'categories'     => $svc->activeCategories(),
-            'activeCategory' => $category,
-            'activeProvider' => $provider,
-            'paperBalance'   => $paperBalance,
-            'lastSynced'     => $svc->lastSyncedAt(),
-            'attribution'    => PredictionMarketsFeed::ATTRIBUTION,
-            'disclaimer'     => SportsPropsService::DISCLAIMER,
-            'notice'         => session()->getFlashdata('sports_notice'),
+            'pageTitle'         => 'Prediction Markets',
+            'markets'           => $markets,
+            'userOrders'        => $userOrders,
+            'hasAnyPaperOrders' => $allPaperOrders !== [],
+            'totalPaperOrders'  => count($allPaperOrders),
+            'categories'        => $svc->activeCategories(),
+            'activeCategory'    => $category,
+            'activeProvider'    => $provider,
+            'activeTradeStatus' => $tradeStatus,
+            'searchQuery'       => $searchQuery,
+            'paperBalance'      => $paperBalance,
+            'lastSynced'        => $svc->lastSyncedAt(),
+            'attribution'       => PredictionMarketsFeed::ATTRIBUTION,
+            'disclaimer'        => SportsPropsService::DISCLAIMER,
+            'notice'            => session()->getFlashdata('sports_notice'),
         ]);
     }
 

@@ -167,11 +167,15 @@ final class LineShoppingService
                     $ev = ($p * self::decimal($odds) - 1) * 100;
                     if ($ev >= self::MIN_VALUE_EV) {
                         $out[] = $base + [
-                            'type'      => 'value',
-                            'metric'    => round($ev, 1),
+                            'type'         => 'value',
+                            'metric'       => round($ev, 1),
                             'metric_label' => 'Expected value',
-                            'legs'      => [sprintf('%s %.1f %s at %s', ucfirst($side), $line, self::fmtOdds($odds), self::bookName($k))],
-                            'rationale' => sprintf('The books together price %s at %.1f%% (vig removed). At %s this price is worth about %+.1f%% per bet over time.', $side, $p * 100, self::fmtOdds($odds), $ev),
+                            'legs'         => [sprintf('%s %.1f %s at %s', ucfirst($side), $line, self::fmtOdds($odds), self::bookName($k))],
+                            'track_book'   => self::bookName($k),
+                            'track_odds'   => $odds,
+                            'track_line'   => $line,
+                            'track_side'   => ucfirst($side),
+                            'rationale'    => sprintf('The books together price %s at %.1f%% (vig removed). At %s this price is worth about %+.1f%% per bet over time.', $side, $p * 100, self::fmtOdds($odds), $ev),
                         ];
                     }
                 }
