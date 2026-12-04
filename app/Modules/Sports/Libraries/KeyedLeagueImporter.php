@@ -185,9 +185,6 @@ final class KeyedLeagueImporter
             throw new RuntimeException('balldontlie returned games for only ' . count($allowed) . ' teams; keeping the old data');
         }
 
-        $counts = (new LeagueStatsImporter($this->db, static fn () => [], 0))
-            ->replaceLeague('NBA', self::NBA_PROVIDER, $players, $logs, static fn () => SportsPropsService::T_NBA_LOGS);
-
         $avg = [];
         foreach ($allowed as $t => $games) {
             foreach (['pts', 'reb', 'ast', 'threes'] as $k) {
@@ -196,16 +193,28 @@ final class KeyedLeagueImporter
         }
         $ranks = array_map(static fn ($vals) => LeagueStatsImporter::rank($vals, true), $avg);
         $now = date('Y-m-d H:i:s');
+
+        // Players, logs and defense ranks are replaced together or not at all.
         $this->db->transStart();
-        $this->db->table(SportsPropsService::T_NBA_DEFENSE)->where('season', $season)->delete();
-        foreach (array_keys($allowed) as $t) {
-            $this->db->table(SportsPropsService::T_NBA_DEFENSE)->insert([
-                'season' => $season, 'team' => $t, 'pts_def_rank' => $ranks['pts'][$t], 'reb_def_rank' => $ranks['reb'][$t],
-                'ast_def_rank' => $ranks['ast'][$t], 'three_def_rank' => $ranks['threes'][$t], 'def_rating_rank' => $ranks['pts'][$t],
-                'created_at' => $now, 'updated_at' => $now,
-            ]);
+        try {
+            $counts = (new LeagueStatsImporter($this->db, static fn () => [], 0))
+                ->replaceLeague('NBA', self::NBA_PROVIDER, $players, $logs, static fn () => SportsPropsService::T_NBA_LOGS);
+            $this->db->table(SportsPropsService::T_NBA_DEFENSE)->where('season', $season)->delete();
+            foreach (array_keys($allowed) as $t) {
+                $this->db->table(SportsPropsService::T_NBA_DEFENSE)->insert([
+                    'season' => $season, 'team' => $t, 'pts_def_rank' => $ranks['pts'][$t], 'reb_def_rank' => $ranks['reb'][$t],
+                    'ast_def_rank' => $ranks['ast'][$t], 'three_def_rank' => $ranks['threes'][$t], 'def_rating_rank' => $ranks['pts'][$t],
+                    'created_at' => $now, 'updated_at' => $now,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+            throw $e;
         }
         $this->db->transComplete();
+        if ($this->db->transStatus() === false) {
+            throw new RuntimeException('NBA import failed while saving; the old data was kept');
+        }
         $this->recordRun('NBA', self::NBA_PROVIDER, self::NBA_ATTRIBUTION, $counts['logs']);
 
         return ['status' => 'PASS', 'season' => $season] + $counts + ['teams' => count($allowed)];
