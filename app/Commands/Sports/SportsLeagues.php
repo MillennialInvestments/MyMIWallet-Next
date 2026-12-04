@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Commands\Sports;
 
 use App\Commands\SafeBaseCommand;
+use App\Modules\Sports\Libraries\KeyedLeagueImporter;
 use App\Modules\Sports\Libraries\LeagueStatsImporter;
 use CodeIgniter\CLI\CLI;
 
 /**
- * Imports real NHL and MLB player game logs from the leagues' free public
- * APIs (no key) and replaces the sample players for those leagues. Takes a
- * few minutes: one request per player game log.
+ * Imports real league data and replaces the demo rows:
+ *  - NHL and MLB from the leagues' free public APIs (no key), a few minutes.
+ *  - NBA, soccer (EPL + Champions League) and college football from keyed
+ *    feeds (BALLDONTLIE_API_KEY, FOOTBALL_DATA_API_KEY, CFBD_API_KEY in .env).
+ *    With --league=all a feed without its key is skipped, not failed.
  */
 class SportsLeagues extends SafeBaseCommand
 {
@@ -19,11 +22,11 @@ class SportsLeagues extends SafeBaseCommand
 
     protected $group       = 'Sports';
     protected $name        = 'sports:leagues';
-    protected $description = 'Import real NHL and MLB game logs from the official free league APIs.';
-    protected $usage       = 'sports:leagues [--league=all|nhl|mlb] [--season=YYYY] [--json]';
+    protected $description = 'Import real NHL, MLB, NBA, soccer and college football data from the league feeds.';
+    protected $usage       = 'sports:leagues [--league=all|nhl|mlb|nba|soccer|college] [--season=YYYY] [--json]';
     protected $options     = [
-        '--league' => 'all (default), nhl or mlb.',
-        '--season' => 'Season start year (default: current NHL season, latest MLB season).',
+        '--league' => 'all (default), nhl, mlb, nba, soccer or college.',
+        '--season' => 'Season start year (default: the current season of each league).',
         '--json'   => 'JSON output.',
     ];
 
@@ -32,22 +35,35 @@ class SportsLeagues extends SafeBaseCommand
         $this->parseParams($params);
         $json = $this->flag($params, 'json');
         $league = strtolower((string) ($this->opt($params, 'league') ?? 'all'));
-        if (! in_array($league, ['all', 'nhl', 'mlb'], true)) {
+        $all = ['nhl', 'mlb', 'nba', 'soccer', 'college'];
+        if ($league !== 'all' && ! in_array($league, $all, true)) {
             CLI::error('Unknown --league ' . $league);
 
             return 64;
         }
         $season = is_numeric($v = $this->opt($params, 'season')) ? (int) $v : null;
 
-        $importer = new LeagueStatsImporter(db_connect());
+        $free = new LeagueStatsImporter(db_connect());
+        $keyed = new KeyedLeagueImporter(db_connect());
         $out = [];
         $code = 0;
-        foreach (['nhl', 'mlb'] as $l) {
+        foreach ($all as $l) {
             if ($league !== 'all' && $league !== $l) {
                 continue;
             }
+            if ($league === 'all' && in_array($l, ['nba', 'soccer', 'college'], true) && ! $keyed->hasKey($l)) {
+                $out[$l] = ['status' => 'SKIPPED', 'reason' => KeyedLeagueImporter::ENV_KEYS[$l] . ' not set'];
+
+                continue;
+            }
             try {
-                $out[$l] = $l === 'nhl' ? $importer->importNhl($season) : $importer->importMlb($season);
+                $out[$l] = match ($l) {
+                    'nhl'     => $free->importNhl($season),
+                    'mlb'     => $free->importMlb($season),
+                    'nba'     => $keyed->importNba($season),
+                    'soccer'  => $keyed->importSoccer(),
+                    'college' => $keyed->importCollegeFootball($season),
+                };
             } catch (\Throwable $e) {
                 $out[$l] = ['status' => 'FAIL', 'reason' => $e->getMessage()];
                 $code = 1;
@@ -62,7 +78,7 @@ class SportsLeagues extends SafeBaseCommand
                 foreach ($r as $k => $v) {
                     $pairs[] = strtoupper((string) $k) . '=' . var_export($v, true);
                 }
-                CLI::write('SEMANTIC_RESULT ' . strtoupper($l) . ' ' . implode(' ', $pairs), ($r['status'] ?? '') === 'PASS' ? 'green' : 'red');
+                CLI::write('SEMANTIC_RESULT ' . strtoupper($l) . ' ' . implode(' ', $pairs), in_array($r['status'] ?? '', ['PASS', 'SKIPPED'], true) ? 'green' : (($r['status'] ?? '') === 'PARTIAL' ? 'yellow' : 'red'));
             }
         }
 

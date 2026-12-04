@@ -795,7 +795,15 @@ final class SportsPropsService
             ->where('sport', 'NBA');
 
         if ($pos !== null && $pos !== 'ALL') {
-            $b->where('position', strtoupper(trim($pos)));
+            // The live feed lists G / F / C (and G-F, F-C); the demo set uses PG..C.
+            $pos = strtoupper(trim($pos));
+            $match = match ($pos) {
+                'PG', 'SG' => [$pos, 'G', 'G-F', 'F-G'],
+                'SF', 'PF' => [$pos, 'F', 'G-F', 'F-G', 'F-C', 'C-F'],
+                'C'        => ['C', 'F-C', 'C-F'],
+                default    => [$pos],
+            };
+            $b->whereIn('position', $match);
         }
 
         $players = $b->orderBy('full_name', 'ASC')->get()->getResultArray();
@@ -1507,16 +1515,24 @@ final class SportsPropsService
         return $this->db->table(self::T_PLAYERS)->where('sport', strtoupper($sport))->where('provider !=', 'sample')->countAllResults() > 0;
     }
 
-    /** Latest season with game logs for MLB or NHL (falls back to the given default). */
+    /** Latest season with game logs for MLB, NHL or NBA (falls back to the given default). */
     public function leagueSeason(string $sport, int $default): int
     {
-        $isMlb = strtoupper($sport) === 'MLB';
-        $table = $isMlb ? self::T_MLB_PITCHER_LOGS : self::T_NHL_SKATER_LOGS;
+        $sport = strtoupper($sport);
+        $table = match ($sport) {
+            'MLB'   => self::T_MLB_PITCHER_LOGS,
+            'NBA'   => self::T_NBA_LOGS,
+            default => self::T_NHL_SKATER_LOGS,
+        };
         if (! $this->db->tableExists($table, false)) {
             return $default;
         }
         // Until the first real import, the demo set (seeded on first view) defines the season.
-        $isMlb ? $this->ensureMlbSampleData() : $this->ensureNhlSampleData();
+        match ($sport) {
+            'MLB'   => $this->ensureMlbSampleData(),
+            'NBA'   => $this->ensureNbaSampleData(),
+            default => $this->ensureNhlSampleData(),
+        };
         $row = $this->db->table($table)->selectMax('season', 's')->get()->getRowArray();
 
         return ! empty($row['s']) ? (int) $row['s'] : $default;
@@ -1525,10 +1541,18 @@ final class SportsPropsService
     /** Source line for a league page: real feed attribution, or that it is demo data. */
     public function leagueSource(string $sport): array
     {
+        $sport = strtoupper($sport);
+        // Team-level feeds (soccer by league, college football) record each run.
+        if (str_starts_with($sport, 'SOCCER') || in_array($sport, ['NCAAF', 'NCAAB'], true)) {
+            $run = KeyedLeagueImporter::lastRun($this->db, $sport === 'SOCCER' ? 'SOCCER_EPL' : $sport);
+
+            return ['is_demo' => $run === null, 'attribution' => $run['attribution'] ?? ''];
+        }
         $real = $this->hasRealLeagueData($sport);
-        $attr = match (strtoupper($sport)) {
+        $attr = match ($sport) {
             'MLB'   => LeagueStatsImporter::MLB_ATTRIBUTION,
             'NHL'   => LeagueStatsImporter::NHL_ATTRIBUTION,
+            'NBA'   => KeyedLeagueImporter::NBA_ATTRIBUTION,
             default => '',
         };
 
@@ -1912,7 +1936,8 @@ final class SportsPropsService
             return;
         }
 
-        $count = $this->db->table(self::T_SOCCER_STATS)->countAllResults();
+        // The demo set is EPL only; seed it only while EPL has no rows (a UCL import alone must not block it).
+        $count = $this->db->table(self::T_SOCCER_STATS)->where('league', 'EPL')->countAllResults();
         if ($count > 0) {
             return;
         }
@@ -2037,8 +2062,12 @@ final class SportsPropsService
             return;
         }
 
-        $count = $this->db->table(self::T_COLLEGE_TEAMS)->countAllResults();
-        if ($count > 0) {
+        // Per sport: a real NCAAF import must not stop the NCAAB demo set from seeding.
+        $have = [];
+        foreach ($this->db->table(self::T_COLLEGE_TEAMS)->select('sport')->distinct()->get()->getResultArray() as $r) {
+            $have[strtoupper((string) $r['sport'])] = true;
+        }
+        if (isset($have['NCAAF'], $have['NCAAB'])) {
             return;
         }
 
@@ -2058,7 +2087,7 @@ final class SportsPropsService
             ['team' => 'HOU',   'name' => 'Houston Cougars', 'sport' => 'NCAAB', 'conf' => 'Big 12', 'rank' => 5, 'off' => 115.0, 'def' => 88.0, 'net' => 27.0, 'tempo' => 63.5, 'hca' => 4.0],
         ];
 
-        foreach (array_merge($cfbTeams, $cbbTeams) as $t) {
+        foreach (array_merge(isset($have['NCAAF']) ? [] : $cfbTeams, isset($have['NCAAB']) ? [] : $cbbTeams) as $t) {
             $this->db->table(self::T_COLLEGE_TEAMS)->replace([
                 'sport'              => $t['sport'],
                 'team'               => $t['team'],
