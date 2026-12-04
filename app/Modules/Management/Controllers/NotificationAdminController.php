@@ -140,7 +140,7 @@ class NotificationAdminController extends BaseAdminController
 
         // In your controller right before rendering the view
         // log_message('debug', 'Pending Trade Alerts: ' . print_r($this->data['pendingTradeAlerts'], true));
-        $this->renderTheme('ManagementModule\Views\Alerts\index', $this->data);
+        return $this->renderTheme('ManagementModule\Views\Alerts\index', $this->data);
     }
     
     public function sendNotification($message, $category = null) {

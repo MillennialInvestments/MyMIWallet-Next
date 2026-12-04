@@ -209,6 +209,9 @@ class Filters extends BaseConfig
                     '/Getting-Started/*',
                     '/How-It-Works',
                     '/How-It-Works/*',
+                    // Public marketing URLs (they redirect to How-It-Works).
+                    'Features',
+                    'Features/*',
                     'pricing',
                     '/Memberships',
                     '/Memberships/*',

@@ -98,6 +98,29 @@ class InvestingController extends UserController
     {
         $this->data['pageTitle']                        = 'MyMI Blog | MyMI Wallet | The Future of Finance';
         $this->commonData(); // Ensure this is correctly populating $this->data
-        $this->renderTheme('App\Modules\Blog\Views\index', $this->data);
+        return $this->renderTheme('App\Modules\Blog\Views\index', $this->data);
+    }
+
+    public function TheBeginnersGuideToOptionTrading()
+    {
+        return $this->renderArticle('The Beginner\'s Guide to Option Trading | MyMI Wallet', 'The_Beginners_Guide_To_Option_Trading');
+    }
+
+    public function TheFundamentalsOfInvesting()
+    {
+        return $this->renderArticle('The Fundamentals of Investing | MyMI Wallet', 'The_Fundamentals_Of_Investing');
+    }
+
+    public function TipsForEffectiveInvestmentPortfolioManagement()
+    {
+        return $this->renderArticle('Tips for Effective Investment Portfolio Management | MyMI Wallet', 'Tips_For_Effective_Investment_Portfolio_Management');
+    }
+
+    private function renderArticle(string $pageTitle, string $view)
+    {
+        $this->data['pageTitle'] = $pageTitle;
+        $this->commonData();
+
+        return $this->renderTheme('App\\Modules\\Blog\\Views\\Investing\\' . $view, $this->data);
     }
 }

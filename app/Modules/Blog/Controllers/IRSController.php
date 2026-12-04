@@ -98,14 +98,14 @@ class IRSController extends UserController
     {
         $this->data['pageTitle']                        = 'MyMI Blog | MyMI Wallet | The Future of Finance';
         $this->commonData(); // Ensure this is correctly populating $this->data
-        $this->renderTheme('App\Modules\Blog\Views\IRS\index', $this->data);
+        return $this->renderTheme('App\Modules\Blog\Views\IRS\index', $this->data);
     }
 
     public function IRSExpandedHomeEnergyTaxCredits()
     {
         $this->data['pageTitle']                        = 'The Fundamentals of Investing 101 | MyMI Wallet';
         $this->commonData(); // Ensure this is correctly populating $this->data
-        $this->renderTheme('App\Modules\Blog\Views\IRS\IRS_Expanded_Home_Energy_Tax_Credits', $this->data);
+        return $this->renderTheme('App\Modules\Blog\Views\IRS\IRS_Expanded_Home_Energy_Tax_Credits', $this->data);
     }
 
     // Additional methods...
@@ -135,7 +135,7 @@ class IRSController extends UserController
         $data                                           = array_merge($viewFileData, $siteSettings, [
             // 'addValueHere' => $addValueHere,
         ]);
-        return $this->render('themes/default/layouts/index', $data);
+        return view('themes/public/layouts/index', $data);
     }
 
     private function getViewFileData($uri)
