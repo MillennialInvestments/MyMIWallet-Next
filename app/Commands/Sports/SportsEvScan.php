@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace App\Commands\Sports;
 
 use App\Commands\SafeBaseCommand;
-use App\Modules\Sports\Libraries\SportsValueFinderService;
+use App\Modules\Sports\Libraries\LineShoppingService;
 use CodeIgniter\CLI\CLI;
 
 /**
- * CLI command to scan across multi-sport correlated SGPs and multi-book arbitrage,
- * extracting and caching positive Expected Value (+EV) betting inefficiencies.
- *
- * Hard Invariant: Read-only analytics; never places real wagers.
+ * Lists cross-book edges (arbitrage, better-than-consensus prices, middles)
+ * found in the sportsbook lines already stored. Read-only; nothing invented.
  */
 class SportsEvScan extends SafeBaseCommand
 {
@@ -20,79 +18,31 @@ class SportsEvScan extends SafeBaseCommand
 
     protected $group       = 'Sports';
     protected $name        = 'sports:ev:scan';
-    protected $description = 'Scan across sports for +EV correlated SGPs and multi-book arbitrage edges (read-only).';
-    protected $usage       = 'sports:ev:scan [--sport=MLB|NHL|NFL|NBA|SOCCER|COLLEGE|ALL] [--min-ev=3.0] [--json]';
+    protected $description = 'List cross-book edges found in stored sportsbook lines (read-only).';
+    protected $usage       = 'sports:ev:scan [--min-ev=2.0] [--json]';
     protected $options     = [
-        '--sport'  => 'Specific sport to scan (default: ALL).',
-        '--min-ev' => 'Minimum expected value percentage threshold (default: 3.0%).',
-        '--json'   => 'Output raw JSON report.',
+        '--min-ev' => 'Hide "better than market" prices below this expected value percent (default 2.0).',
+        '--json'   => 'JSON output.',
     ];
 
     public function run(array $params)
     {
         $this->parseParams($params);
-        $json = $this->flag($params, 'json');
-        $sport = strtoupper(trim((string) ($this->opt($params, 'sport') ?? 'ALL')));
-        $minEv = (float) ($this->opt($params, 'min-ev') ?? 3.0);
+        $minEv = (float) ($this->opt($params, 'min-ev') ?? LineShoppingService::MIN_VALUE_EV);
+        $edges = array_values(array_filter(
+            (new LineShoppingService(db_connect()))->edges(),
+            static fn ($e) => $e['type'] !== 'value' || $e['metric'] >= $minEv
+        ));
 
-        $db = db_connect();
-        $finder = new SportsValueFinderService($db);
-
-        $cached = $finder->refreshAndCacheScan();
-        $edges = $finder->scanCorrelatedSgpEdges($sport === 'ALL' ? null : $sport, $minEv);
-        $arbs = $finder->scanArbitrageEdges();
-
-        if ($json) {
-            CLI::write((string) json_encode([
-                'status'       => 'PASS',
-                'sport'        => $sport,
-                'min_ev'       => $minEv,
-                'cached_stats' => $cached,
-                'sgp_edges'    => $edges,
-                'arbs'         => $arbs,
-            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        if ($this->flag($params, 'json')) {
+            CLI::write((string) json_encode(['status' => 'PASS', 'count' => count($edges), 'edges' => $edges], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
 
             return 0;
         }
-
-        CLI::write(CLI::color("=== MyMI Wallet +EV & Correlated SGP Market Scanner ===", 'yellow'));
-        CLI::write("Sport filter: " . CLI::color($sport, 'cyan') . " | Min EV: " . CLI::color("{$minEv}%", 'green'));
-        CLI::newLine();
-
-        if ($edges === []) {
-            CLI::write('No SGP edges found meeting the threshold.');
-        } else {
-            CLI::write(CLI::color(sprintf("Found %d Correlated +EV Plays:", count($edges)), 'green'));
-            foreach ($edges as $e) {
-                $stars = str_repeat('★', (int) ($e['star_rating'] ?? 1));
-                CLI::write(sprintf(
-                    " [%s] %s | EV: %s | Fair: %s vs Offered: %s (%s)",
-                    $e['sport'],
-                    CLI::color($e['title'], 'white'),
-                    CLI::color(sprintf("+%.1f%% %s", $e['ev_pct'], $stars), 'green'),
-                    $e['fair_odds'] > 0 ? '+' . $e['fair_odds'] : (string) $e['fair_odds'],
-                    $e['offered_odds'] > 0 ? '+' . $e['offered_odds'] : (string) $e['offered_odds'],
-                    $e['sportsbook']
-                ));
-            }
+        foreach ($edges as $e) {
+            CLI::write(sprintf('%-9s %-28s %-22s %s %s', $e['type'], $e['player'], $e['market_label'], $e['metric_label'] . ' ' . $e['metric'], implode(' | ', $e['legs'])));
         }
-
-        CLI::newLine();
-        if ($arbs !== []) {
-            CLI::write(CLI::color(sprintf("Found %d Cross-Book Arbitrage Edges:", count($arbs)), 'cyan'));
-            foreach ($arbs as $a) {
-                CLI::write(sprintf(
-                    " [%s] %s | Guaranteed ROI: %s on %s",
-                    $a['sport'],
-                    $a['title'],
-                    CLI::color(sprintf("+%.2f%%", $a['ev_pct']), 'yellow'),
-                    $a['sportsbook']
-                ));
-            }
-        }
-
-        CLI::newLine();
-        CLI::write(CLI::color("SEMANTIC_RESULT=PASS EDGES_FOUND=" . (count($edges) + count($arbs)), 'green'));
+        CLI::write('SEMANTIC_RESULT=PASS COUNT=' . count($edges), 'green');
 
         return 0;
     }

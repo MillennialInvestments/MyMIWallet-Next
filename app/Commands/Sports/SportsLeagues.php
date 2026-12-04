@@ -19,7 +19,7 @@ class SportsLeagues extends SafeBaseCommand
 
     protected $group       = 'Sports';
     protected $name        = 'sports:leagues';
-    protected $description = 'Import real NHL and MLB game logs from the leagues\' free public APIs.';
+    protected $description = 'Import real NHL and MLB game logs from the official free league APIs.';
     protected $usage       = 'sports:leagues [--league=all|nhl|mlb] [--season=YYYY] [--json]';
     protected $options     = [
         '--league' => 'all (default), nhl or mlb.',
