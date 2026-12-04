@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace Tests\Unit\Sports;
 
 use App\Database\Migrations\CreateSportsBetTrackerAndUserSettingsTables;
+use App\Database\Migrations\CreatePredictionsAndGamificationTables;
+use App\Database\Migrations\CreateSportsPaperTradingAndScannerTables;
+use App\Database\Migrations\CreateSportsSoccerCollegeAndQuantTables;
+use App\Database\Migrations\RepairSportsUserSettingsColumns;
 use App\Modules\Sports\Libraries\SportsBetTrackerService;
 use CodeIgniter\Test\CIUnitTestCase;
 use Config\Database;
 
 require_once APPPATH . 'Database/Migrations/2026-11-27-000400_CreateSportsBetTrackerAndUserSettingsTables.php';
+require_once APPPATH . 'Database/Migrations/2026-11-27-000500_CreatePredictionsAndGamificationTables.php';
+require_once APPPATH . 'Database/Migrations/2026-12-04-000200_RepairSportsUserSettingsColumns.php';
 
 final class SportsBetTrackerServiceTest extends CIUnitTestCase
 {
@@ -156,6 +162,33 @@ final class SportsBetTrackerServiceTest extends CIUnitTestCase
         // Decrypted key resolution
         $resolved = $this->service->resolveOddsApiKey($userId);
         $this->assertSame('secret-byok-odds-key-xyz', $resolved);
+    }
+
+    /** The staging shape: settings table without the model-weight columns. */
+    public function testSettingsSaveWorksWithoutQuantColumnsAndRepairAddsThem(): void
+    {
+        $db = Database::connect();
+        $this->assertFalse($db->fieldExists('quant_form_weight', 'bf_sports_user_settings'));
+        $this->assertTrue($this->service->saveUserSettings(5, ['default_unit_size' => 25, 'quant_form_weight' => 0.5]));
+
+        // Staging order: 000400 and 000500 tables exist, later migrations were already marked applied.
+        (new CreatePredictionsAndGamificationTables(Database::forge()))->up();
+        $db->resetDataCache();
+        $this->assertFalse($db->fieldExists('is_paper_trade', 'bf_sports_prediction_orders'));
+
+        (new RepairSportsUserSettingsColumns(Database::forge()))->up();
+        (new RepairSportsUserSettingsColumns(Database::forge()))->up(); // safe to re-run
+        $db->resetDataCache();
+        $this->assertTrue($db->fieldExists('is_paper_trade', 'bf_sports_prediction_orders'));
+        foreach (['quant_form_weight', 'quant_matchup_weight', 'quant_home_away_weight', 'quant_venue_weight', 'paper_balance_credits'] as $col) {
+            $this->assertTrue($db->fieldExists($col, 'bf_sports_user_settings'), $col);
+        }
+        $this->assertTrue($this->service->saveUserSettings(5, ['quant_form_weight' => 0.5]));
+        $this->assertEqualsWithDelta(0.5, (float) $db->table('bf_sports_user_settings')->where('user_id', 5)->get()->getRowArray()['quant_form_weight'], 0.001);
+
+        (new CreateSportsPaperTradingAndScannerTables(Database::forge()))->down();
+        (new CreateSportsSoccerCollegeAndQuantTables(Database::forge()))->down();
+        (new CreatePredictionsAndGamificationTables(Database::forge()))->down();
     }
 
     public function testCsvExportAndImport(): void

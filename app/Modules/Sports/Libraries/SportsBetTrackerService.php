@@ -534,6 +534,11 @@ class SportsBetTrackerService
             $row['api_sports_key_encrypted'] = $rawKey !== '' ? StoredSecret::seal($rawKey) : null;
         }
 
+        // Never write a column the table does not have (an older schema would
+        // otherwise fail the whole save).
+        $columns = $this->db->getFieldNames('bf_sports_user_settings');
+        $row = array_intersect_key($row, array_flip($columns));
+
         if ($existing === null) {
             $row['user_id'] = $userId;
             $row['created_at'] = $now;
