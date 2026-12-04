@@ -266,7 +266,7 @@ final class KeyedLeagueImporter
             }
         }
         if ($failed === count(self::SOCCER_COMPETITIONS)) {
-            throw new RuntimeException('football-data.org: ' . implode('; ', array_filter($out, 'is_string')));
+            throw new RuntimeException('football-data.org: ' . implode('; ', array_filter(array_diff_key($out, ['status' => 1]), 'is_string')));
         }
         if ($failed > 0) {
             $out['status'] = 'PARTIAL';
@@ -278,23 +278,25 @@ final class KeyedLeagueImporter
     /** @return array{teams:int, fixtures:int} */
     private function importSoccerCompetition(string $code, string $league, array $headers): array
     {
-        $finished = (array) ($this->get(self::SOCCER_BASE . 'competitions/' . $code . '/matches?status=FINISHED', $headers)['matches'] ?? []);
-        $from = gmdate('Y-m-d');
-        $to = gmdate('Y-m-d', time() + 14 * 86400);
-        $upcoming = (array) ($this->get(self::SOCCER_BASE . 'competitions/' . $code . '/matches?dateFrom=' . $from . '&dateTo=' . $to, $headers)['matches'] ?? []);
+        // One call for the whole season. football-data.org rejects a dateFrom/dateTo
+        // range over 10 days with HTTP 400, so upcoming games are picked here instead.
+        $matches = (array) ($this->get(self::SOCCER_BASE . 'competitions/' . $code . '/matches', $headers)['matches'] ?? []);
+        $until = time() + 14 * 86400;
 
         $done = [];
-        foreach ($finished as $m) {
-            $done[] = ['home' => self::soccerTeam((array) ($m['homeTeam'] ?? [])), 'away' => self::soccerTeam((array) ($m['awayTeam'] ?? [])),
-                'hg' => $m['score']['fullTime']['home'] ?? null, 'ag' => $m['score']['fullTime']['away'] ?? null];
-        }
         $next = [];
-        foreach ($upcoming as $m) {
-            if (! in_array($m['status'] ?? '', ['SCHEDULED', 'TIMED'], true)) {
+        foreach ($matches as $m) {
+            $status = (string) ($m['status'] ?? '');
+            if ($status === 'FINISHED') {
+                $done[] = ['home' => self::soccerTeam((array) ($m['homeTeam'] ?? [])), 'away' => self::soccerTeam((array) ($m['awayTeam'] ?? [])),
+                    'hg' => $m['score']['fullTime']['home'] ?? null, 'ag' => $m['score']['fullTime']['away'] ?? null];
+
                 continue;
             }
-            $next[] = ['home' => self::soccerTeam((array) ($m['homeTeam'] ?? [])), 'away' => self::soccerTeam((array) ($m['awayTeam'] ?? [])),
-                'when' => strtotime((string) ($m['utcDate'] ?? ''))];
+            $when = strtotime((string) ($m['utcDate'] ?? ''));
+            if (in_array($status, ['SCHEDULED', 'TIMED'], true) && $when !== false && $when >= time() && $when <= $until) {
+                $next[] = ['home' => self::soccerTeam((array) ($m['homeTeam'] ?? [])), 'away' => self::soccerTeam((array) ($m['awayTeam'] ?? [])), 'when' => $when];
+            }
         }
 
         return $this->saveSoccer($league, $done, $next, 'footballdata', self::SOCCER_ATTRIBUTION);
