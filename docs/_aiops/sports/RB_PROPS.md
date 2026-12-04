@@ -140,7 +140,8 @@ Migration: `2026-12-04-000100_AddPredictionMarketSourceFields` (additive: source
 | --- | --- | --- | --- |
 | NBA | balldontlie.io | `BALLDONTLIE_API_KEY` | Player box scores from the last 30 days, and defense ranks from what opponents scored. Game stats need balldontlie's paid plan; the free plan fails with a clear reason and keeps the old data. |
 | Soccer | football-data.org | `FOOTBALL_DATA_API_KEY` | Premier League and Champions League: team form from finished matches, fixtures for the next 14 days. No xG on this feed, so the page labels the columns "Goals". |
-| College | CollegeFootballData.com | `CFBD_API_KEY` | FBS SP+ ratings and the latest AP rank. College basketball stays demo. |
+| College football | CollegeFootballData.com | `CFBD_API_KEY` | FBS SP+ ratings and the latest AP rank. |
+| College basketball (`--league=ncaab`) | CollegeBasketballData.com | same `CFBD_API_KEY` | Division I adjusted offense, defense and net ratings (per 100 possessions), pace, and the latest AP rank. Season is the ending year (2025-26 is 2026). |
 
 Each run is recorded in `bf_sports_feed_runs` (migration `2026-12-04-000300_CreateSportsFeedRunsTable`), which decides whether a tab shows its source line or the demo banner. Run one by hand with `php spark sports:leagues --league=nba|soccer|college`.
 

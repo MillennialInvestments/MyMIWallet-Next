@@ -211,6 +211,54 @@ final class KeyedLeagueImporterTest extends CIUnitTestCase
         $this->assertTrue($svc->leagueSource('NCAAB')['is_demo']);
     }
 
+    public function testCollegeBasketballImportKeepsFootballAndUsesLatestApPoll(): void
+    {
+        $svc = new SportsPropsService(Database::connect());
+        $svc->ensureCollegeSampleData();
+        $footballBefore = count($svc->listCollegeTeams('NCAAF'));
+        $schools = array_map(static fn ($i) => 'Hoops ' . $i, range(1, 120));
+        $routes = static function (string $url) use ($schools): array {
+            if (str_contains($url, 'collegebasketballdata.com/teams?season=2026')) {
+                return array_map(static fn ($s, $i) => ['id' => $i, 'school' => $s, 'abbreviation' => 'B' . $i, 'mascot' => 'Hawks'], $schools, array_keys($schools));
+            }
+            if (str_contains($url, 'collegebasketballdata.com/rankings?season=2026')) {
+                return [
+                    ['week' => 2, 'pollType' => 'AP Top 25', 'team' => 'Hoops 9', 'ranking' => 1],
+                    ['week' => 5, 'pollType' => 'AP Top 25', 'team' => 'Hoops 3', 'ranking' => 1],
+                    ['week' => 5, 'pollType' => 'Coaches Poll', 'team' => 'Hoops 7', 'ranking' => 1],
+                ];
+            }
+            if (str_contains($url, 'collegebasketballdata.com/stats/team/season')) {
+                return [['team' => 'Hoops 1', 'pace' => 72.34]];
+            }
+            if (str_contains($url, 'collegebasketballdata.com/ratings/adjusted?season=2026')) {
+                return array_map(static fn ($s, $i) => ['team' => $s, 'conference' => 'Big East', 'offensiveRating' => 115.25, 'defensiveRating' => 95.5, 'netRating' => 25 - $i / 10], $schools, array_keys($schools));
+            }
+            throw new \RuntimeException('unexpected ' . $url);
+        };
+
+        $r = $this->importer($routes)->importCollegeBasketball(2026);
+        $this->assertSame('PASS', $r['status']);
+        $this->assertSame(120, $r['teams']);
+        $this->assertSame(1, $r['ap_ranked']);
+        $this->assertSame('Bearer k3', $this->calls[0][1]['Authorization']);
+        $top = $svc->listCollegeTeams('NCAAB')[0];
+        $this->assertSame('Hoops 1 Hawks', $top['team_name']);
+        $this->assertEqualsWithDelta(72.3, (float) $top['tempo_pace'], 0.01);
+        $three = Database::connect()->table(SportsPropsService::T_COLLEGE_TEAMS)->where('team', 'B2')->get()->getRowArray();
+        $this->assertSame(1, (int) $three['ap_rank']); // latest AP week, not the coaches poll
+        $this->assertSame(0, Database::connect()->table(SportsPropsService::T_COLLEGE_TEAMS)->where('team', 'UCONN')->countAllResults()); // demo rows gone
+        $this->assertCount($footballBefore, $svc->listCollegeTeams('NCAAF'));
+        $this->assertFalse($svc->leagueSource('NCAAB')['is_demo']);
+        $this->assertTrue($svc->leagueSource('NCAAF')['is_demo']);
+    }
+
+    public function testCollegeBasketballSeasonIsTheEndingYear(): void
+    {
+        $this->assertSame(2026, KeyedLeagueImporter::cbbSeason(gmmktime(0, 0, 0, 12, 4, 2025)));
+        $this->assertSame(2026, KeyedLeagueImporter::cbbSeason(gmmktime(0, 0, 0, 3, 20, 2026)));
+    }
+
     /** Import before anyone opened the college page: basketball still gets its demo rows. */
     public function testCollegeImportOnFreshDatabaseLeavesBasketballDemo(): void
     {

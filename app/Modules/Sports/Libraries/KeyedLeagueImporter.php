@@ -29,6 +29,7 @@ final class KeyedLeagueImporter
     public const NBA_SOURCES = [self::NBA_PROVIDER, 'apisports'];
     public const SOCCER_ATTRIBUTION = 'Data: football-data.org (goals, not xG)';
     public const CFB_ATTRIBUTION = 'Data: CollegeFootballData.com (SP+ ratings)';
+    public const CBB_ATTRIBUTION = 'Data: CollegeBasketballData.com (adjusted efficiency)';
 
     public const ENV_KEYS = ['nba' => 'BALLDONTLIE_API_KEY', 'soccer' => 'FOOTBALL_DATA_API_KEY', 'college' => 'CFBD_API_KEY'];
 
@@ -38,6 +39,7 @@ final class KeyedLeagueImporter
     private const NBA_BASE = 'https://api.balldontlie.io/v1/';
     private const SOCCER_BASE = 'https://api.football-data.org/v4/';
     private const CFB_BASE = 'https://api.collegefootballdata.com/';
+    private const CBB_BASE = 'https://api.collegebasketballdata.com/';
 
     /** @var callable(string, array<string,string>):array */
     private $fetch;
@@ -396,7 +398,7 @@ final class KeyedLeagueImporter
 
     /**
      * FBS team ratings (SP+ offense, defense and overall) and the latest AP rank.
-     * College basketball stays as it was; this feed is football only.
+     * College basketball is a separate import (importCollegeBasketball).
      *
      * @return array<string,mixed>
      */
@@ -462,14 +464,114 @@ final class KeyedLeagueImporter
      */
     public function saveCollegeFootball(array $rows, string $provider, string $attribution): array
     {
+        return $this->saveCollegeSport('NCAAF', $rows, $provider, $attribution);
+    }
+
+    // ---------------------------------------------------------------- College basketball
+
+    /** CollegeBasketballData names a season by the year it ends: 2025-26 is 2026. */
+    public static function cbbSeason(?int $now = null): int
+    {
+        $now ??= time();
+        $year = (int) gmdate('Y', $now);
+
+        return (int) gmdate('n', $now) >= 10 ? $year + 1 : $year;
+    }
+
+    /**
+     * Division I adjusted offense, defense and net ratings (points per 100
+     * possessions), pace, and the latest AP rank. Uses the same key as
+     * CollegeFootballData (CFBD_API_KEY).
+     *
+     * @return array<string,mixed>
+     */
+    public function importCollegeBasketball(?int $season = null): array
+    {
+        $this->needKey('college');
+        $season ??= self::cbbSeason();
+        $headers = ['Authorization' => 'Bearer ' . $this->keys['college']];
+
+        $teams = [];
+        foreach ((array) $this->get(self::CBB_BASE . 'teams?season=' . $season, $headers) as $t) {
+            $school = (string) ($t['school'] ?? '');
+            if ($school !== '') {
+                $teams[$school] = ['abbr' => strtoupper((string) ($t['abbreviation'] ?? '')), 'mascot' => (string) ($t['mascot'] ?? '')];
+            }
+        }
+
+        $ap = [];
+        $latest = -1;
+        foreach ((array) $this->get(self::CBB_BASE . 'rankings?season=' . $season, $headers) as $r) {
+            if (stripos((string) ($r['pollType'] ?? ''), 'AP') === false || empty($r['ranking'])) {
+                continue;
+            }
+            $week = (int) ($r['week'] ?? 0);
+            if ($week > $latest) {
+                $latest = $week;
+                $ap = [];
+            }
+            if ($week === $latest) {
+                $ap[(string) ($r['team'] ?? '')] = (int) $r['ranking'];
+            }
+        }
+
+        // Pace is a nice-to-have: without it the default tempo is used.
+        $pace = [];
+        try {
+            foreach ((array) $this->get(self::CBB_BASE . 'stats/team/season?season=' . $season, $headers) as $r) {
+                if (isset($r['team'], $r['pace']) && is_numeric($r['pace'])) {
+                    $pace[(string) $r['team']] = round((float) $r['pace'], 1);
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $rows = [];
+        $used = [];
+        foreach ((array) $this->get(self::CBB_BASE . 'ratings/adjusted?season=' . $season, $headers) as $r) {
+            $school = (string) ($r['team'] ?? '');
+            if ($school === '' || ! is_numeric($r['netRating'] ?? null)) {
+                continue;
+            }
+            $abbr = $teams[$school]['abbr'] ?? '';
+            $code = $abbr !== '' ? $abbr : strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $school) ?? '', 0, 6));
+            $code = substr($code, 0, 16);
+            if (isset($used[$code])) {
+                $code = substr($code . strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $school) ?? '', 0, 2)), 0, 16);
+            }
+            $used[$code] = true;
+            $rows[] = [
+                'sport' => 'NCAAB', 'team' => $code, 'team_name' => mb_substr(trim($school . ' ' . ($teams[$school]['mascot'] ?? '')), 0, 64),
+                'conference' => mb_substr((string) ($r['conference'] ?? ''), 0, 32), 'ap_rank' => ($ap[$school] ?? 0) ?: null,
+                'off_rating' => round((float) ($r['offensiveRating'] ?? 0), 2), 'def_rating' => round((float) ($r['defensiveRating'] ?? 0), 2),
+                'net_rating' => round((float) $r['netRating'], 2), 'tempo_pace' => min(999.9, $pace[$school] ?? 68.5), 'home_court_adv_pts' => 3.5,
+                'created_at' => $now, 'updated_at' => $now,
+            ];
+        }
+        if (count($rows) < 100) {
+            throw new RuntimeException('CollegeBasketballData returned ' . count($rows) . ' rated teams for season ' . $season . '; keeping the old data');
+        }
+
+        return ['status' => 'PASS', 'season' => $season] + $this->saveCollegeSport('NCAAB', $rows, 'cbbd', self::CBB_ATTRIBUTION);
+    }
+
+    /**
+     * Replaces the rows of one college sport; the other sport is untouched.
+     *
+     * @param list<array<string,mixed>> $rows bf_sports_college_teams rows
+     * @return array{teams:int, ap_ranked:int}
+     */
+    private function saveCollegeSport(string $sport, array $rows, string $provider, string $attribution): array
+    {
         $this->db->transStart();
-        $this->db->table(SportsPropsService::T_COLLEGE_TEAMS)->where('sport', 'NCAAF')->delete();
+        $this->db->table(SportsPropsService::T_COLLEGE_TEAMS)->where('sport', $sport)->delete();
         $this->db->table(SportsPropsService::T_COLLEGE_TEAMS)->insertBatch($rows);
         $this->db->transComplete();
         if ($this->db->transStatus() === false) {
-            throw new RuntimeException('NCAAF import failed while saving; the old data was kept');
+            throw new RuntimeException($sport . ' import failed while saving; the old data was kept');
         }
-        $this->recordRun('NCAAF', $provider, $attribution, count($rows));
+        $this->recordRun($sport, $provider, $attribution, count($rows));
 
         return ['teams' => count($rows), 'ap_ranked' => count(array_filter(array_column($rows, 'ap_rank')))];
     }
