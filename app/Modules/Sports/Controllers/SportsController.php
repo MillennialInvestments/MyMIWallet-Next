@@ -9,10 +9,13 @@ use App\Modules\Sports\Libraries\BettingCalculators;
 use App\Modules\Sports\Libraries\CollegeMatchupEngine;
 use App\Modules\Sports\Libraries\GamificationLeaderboardService;
 use App\Modules\Sports\Libraries\GoldilocksEngine;
+use App\Modules\Sports\Libraries\LeagueStatsImporter;
+use App\Modules\Sports\Libraries\LineShoppingService;
 use App\Modules\Sports\Libraries\MlbSplitsCalculator;
 use App\Modules\Sports\Libraries\NbaSplitsCalculator;
 use App\Modules\Sports\Libraries\NhlSplitsCalculator;
 use App\Modules\Sports\Libraries\OnrampRevenueService;
+use App\Modules\Sports\Libraries\PredictionMarketsFeed;
 use App\Modules\Sports\Libraries\PredictionMarketsService;
 use App\Modules\Sports\Libraries\PropLinesService;
 use App\Modules\Sports\Libraries\SgpCorrelationEngine;
@@ -79,7 +82,9 @@ class SportsController extends UserController
 
         $season = $this->seasonParam();
         $players = $ready && $pos !== 'MATCHUPS' ? $svc->listPlayers($season, $pos === 'ALL' ? null : $pos) : [];
-        $picks = $ready ? $svc->weeklyPicks(PropLinesService::fromEnv(db_connect())) : [];
+        $linesSvc = PropLinesService::fromEnv(db_connect());
+        $picks = $ready ? $svc->weeklyPicks($linesSvc) : [];
+        $gameSlate = $ready ? SportsPropsService::picksByGame($picks, $linesSvc->upcomingGames()) : [];
 
         // Teams for matchups tab
         $teams = $ready ? $svc->teams($season ?? \App\Modules\Sports\Libraries\Providers\NflverseStatsProvider::currentSeason(), 'nflverse') : [];
@@ -101,9 +106,37 @@ class SportsController extends UserController
             'players'      => $players,
             'teams'        => $teams,
             'picks'        => $picks,
+            'gameSlate'    => $gameSlate,
             'statsUpdated' => SportsPropsService::statsUpdatedAt($season),
             'notice'       => session()->getFlashdata('sports_notice'),
             'disclaimer'   => SportsPropsService::DISCLAIMER,
+        ]);
+    }
+
+    /** One game: every player with lines, their Goldilocks verdict, and prices by book. */
+    public function game(string $eventId)
+    {
+        $eventId = strtolower(trim($eventId));
+        if (! preg_match('/^[a-z0-9]{8,64}$/', $eventId) || ! $this->sports()->tablesReady()) {
+            return redirect()->to(site_url('MyMISports/NFL'));
+        }
+        $linesSvc = PropLinesService::fromEnv(db_connect());
+        $result = $this->sports()->gamePicks($linesSvc, $eventId);
+        if ($result['game'] === null) {
+            session()->setFlashdata('sports_notice', 'That game has finished or its lines are no longer available.');
+
+            return redirect()->to(site_url('MyMISports/NFL'));
+        }
+
+        return $this->renderTheme('App\\Modules\\Sports\\Views\\nfl\\game', [
+            'pageTitle'  => $result['game']['away_team'] . ' @ ' . $result['game']['home_team'] . ' | NFL',
+            'game'       => $result['game'],
+            'games'      => $linesSvc->upcomingGames(),
+            'picks'      => $result['picks'],
+            'noStats'    => $result['no_stats'],
+            'board'      => (new LineShoppingService(db_connect()))->board($eventId),
+            'disclaimer' => SportsPropsService::DISCLAIMER,
+            'notice'     => session()->getFlashdata('sports_notice'),
         ]);
     }
 
@@ -384,13 +417,10 @@ class SportsController extends UserController
         ]);
     }
 
+    /** NBA has no free official feed wired yet; say so instead of pretending to refresh. */
     public function refreshNbaStats()
     {
-        $svc = $this->sports();
-        if ($svc->nbaTablesReady()) {
-            $svc->ensureNbaSampleData();
-            session()->setFlashdata('sports_notice', 'NBA player stats refreshed successfully.');
-        }
+        session()->setFlashdata('sports_notice', 'NBA pages use demo data until a live NBA stats feed is approved. Nothing was refreshed.');
 
         return redirect()->to(site_url('MyMISports/NBA'));
     }
@@ -404,7 +434,8 @@ class SportsController extends UserController
             $pos = 'ALL';
         }
 
-        $players = $ready ? $svc->listMlbPlayers(2025, $pos === 'ALL' ? null : $pos) : [];
+        $season = $svc->leagueSeason('MLB', LeagueStatsImporter::mlbSeason());
+        $players = $ready ? $svc->listMlbPlayers($season, $pos === 'ALL' ? null : $pos) : [];
         $parks = $ready ? $svc->mlbParkFactors() : [];
 
         return $this->renderTheme('App\Modules\Sports\Views\mlb\index', [
@@ -429,7 +460,7 @@ class SportsController extends UserController
         $opponent = $this->opponentParam() ?: 'COL';
         $userId = $this->activeUserId();
         $quantWeights = $userId > 0 ? $this->betTracker()->getUserSettings($userId) : null;
-        $report = $svc->mlbPlayerReport($playerId, 2025, $opponent, $quantWeights);
+        $report = $svc->mlbPlayerReport($playerId, $svc->leagueSeason('MLB', LeagueStatsImporter::mlbSeason()), $opponent, $quantWeights);
         if ($report === null) {
             return redirect()->to(site_url('MyMISports/MLB'));
         }
@@ -446,13 +477,14 @@ class SportsController extends UserController
         ]);
     }
 
+    /** League stats load automatically each morning (the full pull takes a few minutes). */
     public function refreshMlbStats()
     {
         $svc = $this->sports();
-        if ($svc->mlbTablesReady()) {
-            $svc->ensureMlbSampleData();
-            session()->setFlashdata('sports_notice', 'MLB player stats and ballpark factors refreshed successfully.');
-        }
+        $msg = $svc->hasRealLeagueData('MLB')
+            ? 'MLB stats update automatically every morning from the league\'s own feed. Season ' . $svc->leagueSeason('MLB', 0) . ' is loaded.'
+            : 'MLB live stats have not loaded yet. They load automatically each morning; until then this page shows demo data.';
+        session()->setFlashdata('sports_notice', $msg);
 
         return redirect()->to(site_url('MyMISports/MLB'));
     }
@@ -466,8 +498,9 @@ class SportsController extends UserController
             $pos = 'ALL';
         }
 
-        $players = $ready ? $svc->listNhlPlayers(2025, $pos === 'ALL' ? null : $pos) : [];
-        $teamsDefense = $ready ? $svc->nhlTeamsDefense(2025) : [];
+        $season = $svc->leagueSeason('NHL', LeagueStatsImporter::nhlSeason());
+        $players = $ready ? $svc->listNhlPlayers($season, $pos === 'ALL' ? null : $pos) : [];
+        $teamsDefense = $ready ? $svc->nhlTeamsDefense($season) : [];
 
         return $this->renderTheme('App\Modules\Sports\Views\nhl\index', [
             'pageTitle'    => 'NHL Hockey Analytics & Prop Intelligence',
@@ -491,12 +524,13 @@ class SportsController extends UserController
         $opponent = $this->opponentParam() ?: 'SJS';
         $userId = $this->activeUserId();
         $quantWeights = $userId > 0 ? $this->betTracker()->getUserSettings($userId) : null;
-        $report = $svc->nhlPlayerReport($playerId, 2025, $opponent, $quantWeights);
+        $season = $svc->leagueSeason('NHL', LeagueStatsImporter::nhlSeason());
+        $report = $svc->nhlPlayerReport($playerId, $season, $opponent, $quantWeights);
         if ($report === null) {
             return redirect()->to(site_url('MyMISports/NHL'));
         }
 
-        $teamsDefense = $svc->nhlTeamsDefense(2025);
+        $teamsDefense = $svc->nhlTeamsDefense($season);
 
         return $this->renderTheme('App\Modules\Sports\Views\nhl\player', [
             'pageTitle'        => $report['player']['full_name'] . ' | NHL Prop Splits',
@@ -508,13 +542,14 @@ class SportsController extends UserController
         ]);
     }
 
+    /** League stats load automatically each morning (the full pull takes a few minutes). */
     public function refreshNhlStats()
     {
         $svc = $this->sports();
-        if ($svc->nhlTablesReady()) {
-            $svc->ensureNhlSampleData();
-            session()->setFlashdata('sports_notice', 'NHL player stats and shot suppression defense refreshed successfully.');
-        }
+        $msg = $svc->hasRealLeagueData('NHL')
+            ? 'NHL stats update automatically every morning from the league\'s own feed. Season ' . $svc->leagueSeason('NHL', 0) . ' is loaded.'
+            : 'NHL live stats have not loaded yet. They load automatically each morning; until then this page shows demo data.';
+        session()->setFlashdata('sports_notice', $msg);
 
         return redirect()->to(site_url('MyMISports/NHL'));
     }
@@ -656,8 +691,7 @@ class SportsController extends UserController
         $this->betTracker()->createBet($userId, $post);
         session()->setFlashdata('sports_notice', 'Bet slip successfully recorded to your ledger.');
 
-        $returnUrl = (string) ($this->request->getServer('HTTP_REFERER') ?? site_url('MyMISports/Tracker'));
-        return redirect()->to($returnUrl);
+        return redirect()->to($this->safeReturnUrl());
     }
 
     public function updateBetStatus(int $betId)
@@ -671,8 +705,21 @@ class SportsController extends UserController
         $this->betTracker()->updateStatus($userId, $betId, $status);
         session()->setFlashdata('sports_notice', 'Bet slip updated.');
 
-        $returnUrl = (string) ($this->request->getServer('HTTP_REFERER') ?? site_url('MyMISports/Tracker'));
-        return redirect()->to($returnUrl);
+        return redirect()->to($this->safeReturnUrl());
+    }
+
+    /** Back to the page the form came from, but only on this site. */
+    private function safeReturnUrl(): string
+    {
+        $fallback = site_url('My-Bets');
+        $ref = (string) ($this->request->getServer('HTTP_REFERER') ?? '');
+        if ($ref === '') {
+            return $fallback;
+        }
+        $refHost = strtolower((string) parse_url($ref, PHP_URL_HOST));
+        $ourHost = strtolower((string) parse_url(site_url('/'), PHP_URL_HOST));
+
+        return $refHost !== '' && $refHost === $ourHost ? $ref : $fallback;
     }
 
     public function deleteBet(int $betId)
@@ -721,24 +768,24 @@ class SportsController extends UserController
             ->setBody($csv);
     }
 
+    /** Line shopping from real stored sportsbook lines (NFL running back props). */
     public function odds()
     {
-        $sport = strtoupper(trim((string) ($this->request->getGet('sport') ?? 'NFL')));
-        if (! in_array($sport, ['NFL', 'NBA'], true)) {
-            $sport = 'NFL';
+        $shop = new LineShoppingService(db_connect());
+        $board = $shop->board();
+
+        $games = [];
+        foreach ($board as $row) {
+            $games[$row['event_id']] ??= ['event' => $row['event'], 'event_id' => $row['event_id'], 'commence_time' => $row['commence_time'], 'rows' => []];
+            $games[$row['event_id']]['rows'][] = $row;
         }
 
-        $userId = $this->activeUserId();
-        $hasByok = $this->betTracker()->getUserSettings($userId)['has_odds_api_key'] ?? false;
-        $oddsBoard = $this->sports()->multiBookOddsMatrix($sport);
-
         return $this->renderTheme('App\Modules\Sports\Views\odds\index', [
-            'pageTitle'    => 'Multi-Book Line Shopping & Odds Comparison Matrix',
-            'activeSport'  => $sport,
-            'oddsBoard'    => $oddsBoard,
-            'hasByok'      => $hasByok,
-            'disclaimer'   => SportsPropsService::DISCLAIMER,
-            'notice'       => session()->getFlashdata('sports_notice'),
+            'pageTitle'   => 'Line Shopping',
+            'games'       => array_values($games),
+            'lastFetched' => $shop->lastFetched(),
+            'disclaimer'  => SportsPropsService::DISCLAIMER,
+            'notice'      => session()->getFlashdata('sports_notice'),
         ]);
     }
 
@@ -819,115 +866,108 @@ class SportsController extends UserController
     {
         $userId = $this->activeUserId();
         $svc = $this->predictionMarketsService();
-        $category = (string) ($this->request->getGet('category') ?? 'all');
-        $provider = (string) ($this->request->getGet('provider') ?? 'all');
-        $mode = (string) ($this->request->getGet('mode') ?? 'all');
+        $category = trim((string) ($this->request->getGet('category') ?? 'all'));
+        $provider = strtolower(trim((string) ($this->request->getGet('provider') ?? 'all')));
+        if (! in_array($provider, ['all', 'polymarket', 'kalshi'], true)) {
+            $provider = 'all';
+        }
 
-        $svc->ensureSampleMarkets();
         $markets = $svc->listMarkets(
-            $category === 'all' ? null : $category,
+            $category === 'all' || $category === '' ? null : $category,
             $provider === 'all' ? null : $provider
         );
-        $userOrders = $userId > 0 ? $svc->listUserOrders($userId, $mode) : [];
+        $userOrders = $userId > 0 ? $svc->listUserOrders($userId, 'paper') : [];
         $paperBalance = $userId > 0 ? $svc->getPaperBalance($userId) : 1000.00;
 
         return $this->renderTheme('App\Modules\Sports\Views\predictions\index', [
-            'pageTitle'      => 'Non-Custodial Prediction Markets Hub',
+            'pageTitle'      => 'Prediction Markets',
             'markets'        => $markets,
             'userOrders'     => $userOrders,
+            'categories'     => $svc->activeCategories(),
             'activeCategory' => $category,
             'activeProvider' => $provider,
-            'activeMode'     => $mode,
             'paperBalance'   => $paperBalance,
+            'lastSynced'     => $svc->lastSyncedAt(),
+            'attribution'    => PredictionMarketsFeed::ATTRIBUTION,
             'disclaimer'     => SportsPropsService::DISCLAIMER,
             'notice'         => session()->getFlashdata('sports_notice'),
         ]);
     }
 
-    public function placePredictionOrder()
+    /** POST: pull fresh Polymarket and Kalshi prices now (shared 15-minute cooldown). */
+    public function refreshPredictionMarkets()
     {
-        $userId = $this->activeUserId();
-        if ($userId <= 0) {
-            return $this->response->setStatusCode(401)->setJSON(['success' => false, 'message' => 'Unauthenticated']);
-        }
+        $back = redirect()->to(site_url('My-Predictions'));
+        $cache = cache();
+        $key = 'sports_refresh_prediction_markets';
+        if ($cache !== null && $cache->get($key)) {
+            session()->setFlashdata('sports_notice', 'Prices were refreshed in the last 15 minutes. They also update automatically every hour.');
 
-        $post = (array) ($this->request->getPost() ?: $this->request->getJSON(true) ?: []);
-        $marketId = (int) ($post['market_id'] ?? 0);
-        $outcome = (string) ($post['outcome'] ?? '');
-        $stakeUsdc = (float) ($post['stake_usdc'] ?? 0.0);
-        $userWallet = (string) ($post['user_wallet'] ?? '');
-        $odds = isset($post['odds']) ? (float) $post['odds'] : null;
+            return $back;
+        }
+        $cache?->save($key, 1, 900);
 
         try {
-            $svc = $this->predictionMarketsService();
-            $svc->ensureSampleMarkets();
-            $order = $svc->prepareOrderPayload(
-                $userId,
-                $marketId,
-                $outcome,
-                $stakeUsdc,
-                $userWallet,
-                $odds
-            );
-
-            return $this->response->setJSON(['success' => true, 'order' => $order]);
+            $r = (new PredictionMarketsFeed(db_connect()))->sync(40);
+            $msg = sprintf('Prices refreshed: %d Polymarket and %d Kalshi markets.', $r['polymarket'], $r['kalshi']);
+            if ($r['settled'] > 0) {
+                $msg .= sprintf(' %d paper trade(s) settled.', $r['settled']);
+            }
+            if ($r['errors'] !== []) {
+                log_message('warning', 'Prediction markets refresh: {e}', ['e' => implode('; ', $r['errors'])]);
+                $msg .= ' Some sources did not respond, so their last prices are kept.';
+            }
         } catch (\Throwable $e) {
-            return $this->response->setStatusCode(400)->setJSON([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ]);
+            log_message('error', 'Prediction markets refresh failed: {m}', ['m' => $e->getMessage()]);
+            $msg = 'Prices could not be refreshed right now. Try again later.';
         }
+        session()->setFlashdata('sports_notice', $msg);
+
+        return $back;
+    }
+
+    /** Real-money orders are off: there is no approved order integration. */
+    public function placePredictionOrder()
+    {
+        return $this->liveOrdersOff();
     }
 
     public function confirmPredictionOrder()
     {
-        $userId = $this->activeUserId();
-        if ($userId <= 0) {
-            return $this->response->setStatusCode(401)->setJSON(['success' => false, 'message' => 'Unauthenticated']);
-        }
+        return $this->liveOrdersOff();
+    }
 
-        $post = (array) ($this->request->getPost() ?: $this->request->getJSON(true) ?: []);
-        $orderId = (int) ($post['order_id'] ?? 0);
-        $txHash = (string) ($post['tx_hash'] ?? '');
-
-        try {
-            $confirmed = $this->predictionMarketsService()->confirmOrderExecution($userId, $orderId, $txHash);
-
-            return $this->response->setJSON([
-                'success' => $confirmed,
-                'message' => $confirmed ? 'Order confirmed on-chain.' : 'Order confirmation failed.',
-            ]);
-        } catch (\Throwable $e) {
-            return $this->response->setStatusCode(400)->setJSON([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ]);
-        }
+    private function liveOrdersOff()
+    {
+        return $this->response->setStatusCode(403)->setJSON([
+            'success' => false,
+            'message' => 'Real-money prediction orders are not available. Use paper trading with virtual credits.',
+        ]);
     }
 
     public function paperTradePredictionOrder()
     {
         $userId = $this->activeUserId();
         if ($userId <= 0) {
-            return $this->response->setStatusCode(401)->setJSON(['success' => false, 'message' => 'Unauthenticated']);
+            return $this->response->setStatusCode(401)->setJSON(['success' => false, 'message' => 'Please sign in again.']);
         }
 
         $post = (array) ($this->request->getPost() ?: $this->request->getJSON(true) ?: []);
         $marketId = (int) ($post['market_id'] ?? 0);
-        $outcome = (string) ($post['outcome'] ?? 'YES');
-        $amountCredits = (float) ($post['amount_credits'] ?? 10.0);
+        $outcome = (string) ($post['outcome'] ?? '');
+        $amountCredits = (float) ($post['amount_credits'] ?? 0.0);
 
         try {
-            $svc = $this->predictionMarketsService();
-            $svc->ensureSampleMarkets();
-            $result = $svc->executePaperTrade($userId, $marketId, $outcome, $amountCredits);
+            $result = $this->predictionMarketsService()->executePaperTrade($userId, $marketId, $outcome, $amountCredits);
+            session()->setFlashdata('sports_notice', sprintf('Paper trade placed: %s on "%s" for %.2f credits.', $result['outcome'], $result['market_title'], $result['amount_credits']));
 
             return $this->response->setJSON(array_merge(['success' => true], $result));
+        } catch (\InvalidArgumentException|\RuntimeException $e) {
+            return $this->response->setStatusCode(400)->setJSON(['success' => false, 'message' => $e->getMessage()]);
         } catch (\Throwable $e) {
-            return $this->response->setStatusCode(400)->setJSON([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ]);
+            log_message('error', 'Paper trade failed: {m}', ['m' => $e->getMessage()]);
+
+            return $this->response->setStatusCode(500)->setJSON(['success' => false, 'message' => 'The trade could not be saved. Try again.']);
         }
     }
 
@@ -935,43 +975,49 @@ class SportsController extends UserController
     {
         $userId = $this->activeUserId();
         if ($userId <= 0) {
-            return $this->response->setStatusCode(401)->setJSON(['success' => false, 'message' => 'Unauthenticated']);
+            return $this->response->setStatusCode(401)->setJSON(['success' => false, 'message' => 'Please sign in again.']);
         }
 
-        $svc = $this->predictionMarketsService();
-        $newBal = $svc->resetPaperBalance($userId);
+        $newBal = $this->predictionMarketsService()->resetPaperBalance($userId);
+        session()->setFlashdata('sports_notice', 'Virtual credits reset to 1,000.');
 
         return $this->response->setJSON([
             'success' => true,
             'balance' => $newBal,
-            'message' => 'Virtual paper credits reset to 1,000.00 credits.',
+            'message' => 'Virtual credits reset to 1,000.',
         ]);
     }
 
+    /** Cross-book edges found in real stored lines. Nothing is invented. */
     public function valueFinder()
     {
-        $sport = strtoupper(trim((string) ($this->request->getGet('sport') ?? 'ALL')));
-        $scanType = strtolower(trim((string) ($this->request->getGet('type') ?? 'all')));
-
-        $finder = new SportsValueFinderService(db_connect());
-        $edges = $finder->getCachedEdges($sport === 'ALL' ? null : $sport, $scanType === 'all' ? null : $scanType);
+        $type = strtolower(trim((string) ($this->request->getGet('type') ?? 'all')));
+        if (! in_array($type, ['all', 'arbitrage', 'value', 'middle'], true)) {
+            $type = 'all';
+        }
+        $shop = new LineShoppingService(db_connect());
+        $edges = $shop->edges();
+        if ($type !== 'all') {
+            $edges = array_values(array_filter($edges, static fn ($e) => $e['type'] === $type));
+        }
 
         return $this->renderTheme('App\Modules\Sports\Views\value_finder\index', [
-            'pageTitle'   => 'Automated +EV SGP & Market Arbitrage Radar',
-            'activeSport' => $sport,
-            'activeType'  => $scanType,
+            'pageTitle'   => '+EV Radar',
+            'activeType'  => $type,
             'edges'       => $edges,
+            'lastFetched' => $shop->lastFetched(),
             'disclaimer'  => SportsPropsService::DISCLAIMER,
             'notice'      => session()->getFlashdata('sports_notice'),
         ]);
     }
 
+    /** Kept for old clients: edges are computed on page load, so this only reports counts. */
     public function valueFinderScanApi()
     {
-        $finder = new SportsValueFinderService(db_connect());
-        $stats = $finder->refreshAndCacheScan();
+        $edges = (new LineShoppingService(db_connect()))->edges();
+        $count = static fn (string $t) => count(array_filter($edges, static fn ($e) => $e['type'] === $t));
 
-        return $this->response->setJSON(array_merge(['success' => true], $stats));
+        return $this->response->setJSON(['success' => true, 'arbitrage' => $count('arbitrage'), 'value' => $count('value'), 'middle' => $count('middle'), 'total' => count($edges)]);
     }
 
     public function leaderboard()
@@ -979,66 +1025,32 @@ class SportsController extends UserController
         $userId = $this->activeUserId();
         $svc = $this->gamificationService();
 
-        $svc->ensureSampleLeaderboard();
-        $leaders = $svc->getLeaderboard(50);
-        $userStats = $userId > 0 ? $svc->getUserPrestige($userId) : null;
-        $tournament = $svc->getWeeklyTournamentInfo();
-
         return $this->renderTheme('App\Modules\Sports\Views\leaderboard\index', [
-            'pageTitle'  => 'Social Prediction Leaderboard & Weekly Tournament',
-            'leaders'    => $leaders,
-            'userStats'  => $userStats,
-            'tournament' => $tournament,
-            'disclaimer' => SportsPropsService::DISCLAIMER,
-            'notice'     => session()->getFlashdata('sports_notice'),
-        ]);
-    }
-
-    public function onramp()
-    {
-        $userId = $this->activeUserId();
-        $svc = $this->onrampService();
-
-        $config = $svc->getOnrampConfig($userId);
-        $transactions = $userId > 0 ? $svc->listUserTransactions($userId) : [];
-
-        return $this->renderTheme('App\Modules\Sports\Views\onramp\index', [
-            'pageTitle'    => 'Licensed Crypto On-Ramp & Monetization Gateway',
-            'config'       => $config,
-            'transactions' => $transactions,
+            'pageTitle'    => 'Paper Trading Leaderboard',
+            'leaders'      => $svc->getLeaderboard(50, $userId),
+            'userStats'    => $userId > 0 ? $svc->getUserStats($userId) : null,
+            'paperBalance' => $userId > 0 ? $this->predictionMarketsService()->getPaperBalance($userId) : 1000.0,
             'disclaimer'   => SportsPropsService::DISCLAIMER,
             'notice'       => session()->getFlashdata('sports_notice'),
         ]);
     }
 
+    /**
+     * The crypto on-ramp is off. It pointed at placeholder MoonPay and Stripe
+     * partner ids, and buying crypto needs its own money and legal approval.
+     */
+    public function onramp()
+    {
+        session()->setFlashdata('sports_notice', 'Buying crypto from the sports area is not available yet.');
+
+        return redirect()->to(site_url('My-Predictions'));
+    }
+
     public function onrampCheckout()
     {
-        $userId = $this->activeUserId();
-        if ($userId <= 0) {
-            return $this->response->setStatusCode(401)->setJSON(['success' => false, 'message' => 'Unauthenticated']);
-        }
-
-        $post = (array) ($this->request->getPost() ?: $this->request->getJSON(true) ?: []);
-        $asset = (string) ($post['crypto_asset'] ?? 'USDC');
-        $wallet = (string) ($post['destination_wallet'] ?? '');
-        $fiatAmount = (float) ($post['fiat_amount'] ?? 100.0);
-        $provider = (string) ($post['provider'] ?? 'moonpay');
-
-        try {
-            $result = $this->onrampService()->generateOnrampUrl(
-                $userId,
-                $asset,
-                $wallet,
-                $fiatAmount,
-                $provider
-            );
-
-            return $this->response->setJSON(array_merge(['success' => true], $result));
-        } catch (\Throwable $e) {
-            return $this->response->setStatusCode(400)->setJSON([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ]);
-        }
+        return $this->response->setStatusCode(403)->setJSON([
+            'success' => false,
+            'message' => 'Buying crypto from the sports area is not available yet.',
+        ]);
     }
 }

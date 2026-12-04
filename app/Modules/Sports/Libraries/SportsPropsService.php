@@ -527,6 +527,97 @@ final class SportsPropsService
             return [];
         }
 
+        $players = $this->playersByNameKey($keys);
+
+        $out = [];
+        foreach (array_slice($players, 0, $limit) as $p) {
+            $pick = $this->pickFor($lines, $p);
+            if ($pick !== null) {
+                $out[] = $pick;
+            }
+        }
+
+        // Next games first; within a game, best expected value first.
+        usort($out, static fn ($a, $b) => [(string) $a['commence_time'], $a['best'] === null, -($a['best']['ev_per_dollar'] ?? 0)]
+            <=> [(string) $b['commence_time'], $b['best'] === null, -($b['best']['ev_per_dollar'] ?? 0)]);
+
+        return $out;
+    }
+
+    /**
+     * Every player with lines in one game, with the Goldilocks verdict for
+     * those we have stats for. Players without stats are listed by name.
+     *
+     * @return array{game:?array, picks:list<array>, no_stats:list<string>}
+     */
+    public function gamePicks(PropLinesService $lines, string $eventId): array
+    {
+        $game = $lines->game($eventId);
+        if ($game === null || ! $this->tablesReady()) {
+            return ['game' => $game, 'picks' => [], 'no_stats' => []];
+        }
+        $names = $lines->playersInGame($eventId);
+        $keys = array_flip(array_map([PropLinesService::class, 'nameKey'], $names));
+        $players = $this->playersByNameKey($keys);
+
+        $picks = [];
+        $noStats = [];
+        foreach ($names as $name) {
+            $p = $players[PropLinesService::nameKey($name)] ?? null;
+            $pick = $p !== null && in_array(strtoupper((string) $p['team']), [$game['home_team'], $game['away_team']], true)
+                ? $this->pickFor($lines, $p, $eventId) : null;
+            if ($pick === null) {
+                $noStats[] = $name;
+                continue;
+            }
+            $picks[] = $pick;
+        }
+        usort($picks, static fn ($a, $b) => [$a['best'] === null, -($a['best']['ev_per_dollar'] ?? 0)] <=> [$b['best'] === null, -($b['best']['ev_per_dollar'] ?? 0)]);
+
+        return ['game' => $game, 'picks' => $picks, 'no_stats' => $noStats];
+    }
+
+    /** Kickoff in US Eastern time, the way NFL schedules are listed: "Sun Dec 7, 1:00 PM ET". */
+    public static function kickoff(?string $utc): string
+    {
+        if ($utc === null || $utc === '') {
+            return 'Time TBA';
+        }
+        try {
+            $d = new \DateTimeImmutable($utc, new \DateTimeZone('UTC'));
+
+            return $d->setTimezone(new \DateTimeZone('America/New_York'))->format('D M j, g:i A') . ' ET';
+        } catch (\Throwable) {
+            return 'Time TBA';
+        }
+    }
+
+    /**
+     * Picks grouped by game, soonest game first.
+     *
+     * @param list<array> $picks from weeklyPicks()
+     * @param list<array> $games from PropLinesService::upcomingGames()
+     * @return list<array{game:array, picks:list<array>}>
+     */
+    public static function picksByGame(array $picks, array $games): array
+    {
+        $by = [];
+        foreach ($picks as $pk) {
+            $by[(string) ($pk['event_id'] ?? '')][] = $pk;
+        }
+        $out = [];
+        foreach ($games as $g) {
+            $list = $by[$g['event_id']] ?? [];
+            usort($list, static fn ($a, $b) => [$a['best'] === null, -($a['best']['ev_per_dollar'] ?? 0)] <=> [$b['best'] === null, -($b['best']['ev_per_dollar'] ?? 0)]);
+            $out[] = ['game' => $g, 'picks' => $list];
+        }
+
+        return $out;
+    }
+
+    /** @param array<string,int> $keys name keys to keep @return array<string,array> name key => player row (real data wins over sample) */
+    private function playersByNameKey(array $keys): array
+    {
         $players = [];
         foreach ($this->listPlayers() as $p) {
             $k = PropLinesService::nameKey((string) $p['full_name']);
@@ -535,27 +626,30 @@ final class SportsPropsService
             }
         }
 
-        $out = [];
-        foreach (array_slice($players, 0, $limit) as $p) {
-            $up = $lines->upcomingFor((string) $p['full_name'], (string) $p['team']);
-            if ($up === null || $up['opponent'] === null || $up['lines'] === []) {
-                continue;
-            }
-            $report = $this->playerReport((int) $p['id'], null, $up['opponent'], $up['lines']);
-            $gold = $report['goldilocks'] ?? null;
-            $out[] = [
-                'player'        => $p,
-                'opponent'      => $up['opponent'],
-                'commence_time' => $up['commence_time'],
-                'bookmaker'     => $up['bookmaker'],
-                'best'          => $gold['best'] ?? null,
-                'verdict'       => (string) ($gold['verdict'] ?? ''),
-            ];
+        return $players;
+    }
+
+    private function pickFor(PropLinesService $lines, array $p, ?string $eventId = null): ?array
+    {
+        $up = $lines->upcomingFor((string) $p['full_name'], (string) $p['team'], $eventId);
+        if ($up === null || $up['opponent'] === null || $up['lines'] === []) {
+            return null;
         }
+        $report = $this->playerReport((int) $p['id'], null, $up['opponent'], $up['lines']);
+        $gold = $report['goldilocks'] ?? null;
 
-        usort($out, static fn ($a, $b) => [$b['best'] !== null, $b['best']['ev_per_dollar'] ?? 0] <=> [$a['best'] !== null, $a['best']['ev_per_dollar'] ?? 0]);
-
-        return $out;
+        return [
+            'player'        => $p,
+            'event_id'      => $up['event_id'] ?? null,
+            'home_team'     => $up['home_team'] ?? null,
+            'away_team'     => $up['away_team'] ?? null,
+            'opponent'      => $up['opponent'],
+            'commence_time' => $up['commence_time'],
+            'bookmaker'     => $up['bookmaker'],
+            'lines'         => $up['lines'],
+            'best'          => $gold['best'] ?? null,
+            'verdict'       => (string) ($gold['verdict'] ?? ''),
+        ];
     }
 
     public const T_NBA_LOGS         = 'bf_sports_nba_game_logs';
@@ -1115,6 +1209,9 @@ final class SportsPropsService
         if (! $this->mlbTablesReady()) {
             return;
         }
+        if ($this->hasRealLeagueData('MLB')) {
+            return; // real stats are loaded; never mix sample rows back in
+        }
 
         $now = date('Y-m-d H:i:s');
         $season = 2025;
@@ -1400,6 +1497,44 @@ final class SportsPropsService
         return $out;
     }
 
+    /** True once a real feed (not the sample set) has players for this league. */
+    public function hasRealLeagueData(string $sport): bool
+    {
+        if (! $this->db->tableExists(self::T_PLAYERS, false) || ! $this->db->fieldExists('sport', self::T_PLAYERS)) {
+            return false;
+        }
+
+        return $this->db->table(self::T_PLAYERS)->where('sport', strtoupper($sport))->where('provider !=', 'sample')->countAllResults() > 0;
+    }
+
+    /** Latest season with game logs for MLB or NHL (falls back to the given default). */
+    public function leagueSeason(string $sport, int $default): int
+    {
+        $isMlb = strtoupper($sport) === 'MLB';
+        $table = $isMlb ? self::T_MLB_PITCHER_LOGS : self::T_NHL_SKATER_LOGS;
+        if (! $this->db->tableExists($table, false)) {
+            return $default;
+        }
+        // Until the first real import, the demo set (seeded on first view) defines the season.
+        $isMlb ? $this->ensureMlbSampleData() : $this->ensureNhlSampleData();
+        $row = $this->db->table($table)->selectMax('season', 's')->get()->getRowArray();
+
+        return ! empty($row['s']) ? (int) $row['s'] : $default;
+    }
+
+    /** Source line for a league page: real feed attribution, or that it is demo data. */
+    public function leagueSource(string $sport): array
+    {
+        $real = $this->hasRealLeagueData($sport);
+        $attr = match (strtoupper($sport)) {
+            'MLB'   => LeagueStatsImporter::MLB_ATTRIBUTION,
+            'NHL'   => LeagueStatsImporter::NHL_ATTRIBUTION,
+            default => '',
+        };
+
+        return ['is_demo' => ! $real, 'attribution' => $real ? $attr : ''];
+    }
+
     public function nhlTablesReady(): bool
     {
         return $this->db->tableExists(self::T_PLAYERS, false)
@@ -1412,6 +1547,9 @@ final class SportsPropsService
     {
         if (! $this->nhlTablesReady()) {
             return;
+        }
+        if ($this->hasRealLeagueData('NHL')) {
+            return; // real stats are loaded; never mix sample rows back in
         }
 
         $now = date('Y-m-d H:i:s');

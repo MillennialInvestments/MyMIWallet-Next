@@ -17,6 +17,7 @@ $routes->group('MyMISports', ['namespace' => 'App\Modules\Sports\Controllers', '
     $routes->get('NFL/Player/(:num)', 'SportsController::player/$1');
     $routes->get('NFL/Matchup/(:segment)/(:segment)', 'SportsController::matchup/$1/$2');
     $routes->get('NFL/Matchups', 'SportsController::matchups');
+    $routes->get('NFL/Game/(:segment)', 'SportsController::game/$1');
     $routes->get('NFL/API/Goldilocks', 'SportsController::goldilocksApi');
     $routes->post('NFL/Refresh', 'SportsController::refreshStats');
     $routes->post('NFL/RefreshLines/(:num)', 'SportsController::refreshLines/$1');
@@ -90,6 +91,7 @@ $routes->group('MyMISports', ['namespace' => 'App\Modules\Sports\Controllers', '
     $routes->post('Predictions/Confirm', 'SportsController::confirmPredictionOrder');
     $routes->post('Predictions/Paper-Trade', 'SportsController::paperTradePredictionOrder');
     $routes->post('Predictions/Reset-Balance', 'SportsController::resetPaperBalance');
+    $routes->post('Predictions/Refresh', 'SportsController::refreshPredictionMarkets');
 
     // Social Gamification & UIGEA Fantasy Tournament Leaderboards
     $routes->get('Leaderboard', 'SportsController::leaderboard');
@@ -118,6 +120,8 @@ foreach ($predictionGroups as $group) {
         $routes->post('paper-trade', 'SportsController::paperTradePredictionOrder');
         $routes->post('Reset-Balance', 'SportsController::resetPaperBalance');
         $routes->post('reset-balance', 'SportsController::resetPaperBalance');
+        $routes->post('Refresh', 'SportsController::refreshPredictionMarkets');
+        $routes->post('refresh', 'SportsController::refreshPredictionMarkets');
         $routes->get('Leaderboard', 'SportsController::leaderboard');
         $routes->get('leaderboard', 'SportsController::leaderboard');
         $routes->get('Onramp', 'SportsController::onramp');

@@ -25,6 +25,10 @@ CSS;
 ?>
 <style <?= csp_style_nonce() ?>>
 #sports-rb-props th, #sports-rb-player th { white-space: nowrap; }
+/* Sports section tabs: one swipeable row instead of four wrapped rows on phones. */
+.sports-tabs-scroll { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.sports-tabs-scroll .nav-link { white-space: nowrap; }
+.sports-demo-banner { border-left: 4px solid var(--bs-warning, #ffc107); }
 @media (max-width: 991.98px) {
 <?= $stackRules('sports-stack-lg') ?>
     #sports-goldilocks-form button[type=submit] { width: 100%; }

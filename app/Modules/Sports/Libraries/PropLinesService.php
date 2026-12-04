@@ -262,15 +262,18 @@ final class PropLinesService
      *
      * @return array{opponent:?string, commence_time:?string, bookmaker:?string, fetched_at:?string, lines:list<array{market:string,line:float,over_odds:?int,under_odds:?int}>}|null
      */
-    public function upcomingFor(string $playerName, ?string $team = null): ?array
+    public function upcomingFor(string $playerName, ?string $team = null, ?string $eventId = null): ?array
     {
         if (! $this->tableReady()) {
             return null;
         }
-        $rows = $this->db->table(self::TABLE)
+        $q = $this->db->table(self::TABLE)
             ->where('player_key', self::nameKey($playerName))
-            ->where('commence_time >=', gmdate('Y-m-d H:i:s', time() - 4 * 3600))
-            ->orderBy('commence_time', 'ASC')->orderBy('fetched_at', 'DESC')
+            ->where('commence_time >=', gmdate('Y-m-d H:i:s', time() - 4 * 3600));
+        if ($eventId !== null) {
+            $q->where('event_id', $eventId);
+        }
+        $rows = $q->orderBy('commence_time', 'ASC')->orderBy('fetched_at', 'DESC')
             ->get()->getResultArray();
         if ($rows === []) {
             return null;
@@ -312,12 +315,71 @@ final class PropLinesService
         $firstBest = reset($best) ?: $first;
 
         return [
+            'event_id'      => $eventId,
+            'home_team'     => $first['home_team'],
+            'away_team'     => $first['away_team'],
             'opponent'      => $opponent,
             'commence_time' => $first['commence_time'],
             'bookmaker'     => $firstBest['bookmaker'] ?? null,
             'fetched_at'    => $firstBest['fetched_at'] ?? null,
             'lines'         => $lines,
         ];
+    }
+
+    /**
+     * Games with stored lines that have not finished, soonest first.
+     *
+     * @return list<array{event_id:string, home_team:string, away_team:string, commence_time:?string, players:int, started:bool}>
+     */
+    public function upcomingGames(): array
+    {
+        if (! $this->tableReady()) {
+            return [];
+        }
+        $rows = $this->db->table(self::TABLE)
+            ->select('event_id, home_team, away_team, commence_time, COUNT(DISTINCT player_key) AS players', false)
+            ->where('commence_time >=', gmdate('Y-m-d H:i:s', time() - 4 * 3600))
+            ->groupBy(['event_id', 'home_team', 'away_team', 'commence_time'])
+            ->orderBy('commence_time', 'ASC')
+            ->get()->getResultArray();
+        $now = gmdate('Y-m-d H:i:s');
+
+        return array_map(static fn ($r) => [
+            'event_id'      => (string) $r['event_id'],
+            'home_team'     => (string) $r['home_team'],
+            'away_team'     => (string) $r['away_team'],
+            'commence_time' => $r['commence_time'],
+            'players'       => (int) $r['players'],
+            'started'       => $r['commence_time'] !== null && $r['commence_time'] <= $now,
+        ], $rows);
+    }
+
+    /** One upcoming game's header row, or null. */
+    public function game(string $eventId): ?array
+    {
+        foreach ($this->upcomingGames() as $g) {
+            if ($g['event_id'] === $eventId) {
+                return $g;
+            }
+        }
+
+        return null;
+    }
+
+    /** Player names with lines in one game. @return list<string> */
+    public function playersInGame(string $eventId): array
+    {
+        if (! $this->tableReady()) {
+            return [];
+        }
+        $rows = $this->db->table(self::TABLE)->select('player_name, player_key')->where('event_id', $eventId)
+            ->groupBy(['player_name', 'player_key'])->orderBy('player_name', 'ASC')->get()->getResultArray();
+        $seen = [];
+        foreach ($rows as $r) {
+            $seen[$r['player_key']] ??= (string) $r['player_name'];
+        }
+
+        return array_values($seen);
     }
 
     /** Distinct player keys with upcoming lines (for the weekly picks list). */

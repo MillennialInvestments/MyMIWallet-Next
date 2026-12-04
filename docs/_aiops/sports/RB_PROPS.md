@@ -103,3 +103,31 @@ Import a CSV export (columns in `CsvStatsProvider.php`; sample files show the fo
 ## Rollback
 
 Revert the PR. Tables are additive; to drop them run the migration's `down()` (drops only `bf_sports_*`), or leave them unused.
+
+## Accuracy audit, December 2026
+
+Everything a user sees now comes from a real source, or says plainly that it is demo data.
+
+| Page | Source | Refresh |
+|---|---|---|
+| NFL players, splits, Goldilocks | nflverse weekly stats | daily `mymi-sports-stats`, Refresh button |
+| Next games, game pages (`/MyMISports/NFL/Game/{event}`) | stored Odds API lines + nflverse | `mymi-sports-lines` Tue/Sat, per-team Refresh |
+| Line Shopping (`/My-Bets/Odds`) | stored Odds API lines only (DraftKings, FanDuel) | same as lines |
+| +EV Radar (`/My-Bets/Value-Finder`) | arbitrage, middles and better-than-consensus prices computed from stored lines | same as lines |
+| Prediction Markets (`/My-Predictions`) | Polymarket Gamma + Kalshi public APIs, no key | hourly `mymi-sports-markets` (`sports:markets`), Refresh button (15-min cooldown) |
+| Leaderboard | users' settled paper trades only, names masked | settles inside `sports:markets` |
+| NHL, MLB | NHL.com public API, MLB Stats API, no key | daily `mymi-sports-leagues` (`sports:leagues`, a few minutes) |
+| NBA, Soccer, College | demo data, banner on every page | needs an approved feed key (see below) |
+
+Removed or switched off:
+
+- Real-money prediction orders (`Predictions/Order`, `Confirm`) return 403. They built "unsigned transactions" to placeholder addresses; there was never a real Polymarket or Kalshi order integration. `PredictionMarketsService::liveOrdersEnabled()` is hard `false`.
+- Crypto on-ramp: page redirects, checkout returns 403 (placeholder MoonPay/Stripe partner ids).
+- Invented markets (six seeded 2025 markets), leaderboard traders and the "1,500 USDC" weekly tournament. Open paper trades on the invented markets are refunded and the markets are marked `delisted` by `sports:markets`.
+- Hard-coded odds boards and +EV "edges".
+
+Paper trades settle when the source market resolves (won pays 1 credit per share). Paper trades are refused on closed markets, past close time, or prices older than 24 hours.
+
+Feeds that still need an owner decision (each needs an account and key): NBA (balldontlie.io), soccer (football-data.org), college football (collegefootballdata.com).
+
+Migration: `2026-12-04-000100_AddPredictionMarketSourceFields` (additive: source_url, resolved_outcome, synced_at).

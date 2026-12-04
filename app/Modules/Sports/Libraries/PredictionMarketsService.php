@@ -21,6 +21,15 @@ class PredictionMarketsService
 
     public const PLATFORM_FEE_PCT = 0.50; // 0.50% platform routing fee
 
+    /** Paper trades need a price synced within this many hours. */
+    public const MAX_PRICE_AGE_HOURS = 24;
+
+    /** Always false until a real, approved order integration exists. */
+    public static function liveOrdersEnabled(): bool
+    {
+        return false;
+    }
+
     public function __construct(private readonly BaseConnection $db)
     {
     }
@@ -32,113 +41,33 @@ class PredictionMarketsService
     }
 
     /**
-     * Seeds realistic active prediction contracts from Polymarket and Kalshi if empty.
+     * Kept for callers from earlier builds. Markets now come only from the real
+     * Polymarket and Kalshi feeds (PredictionMarketsFeed::sync), so this seeds nothing.
      */
     public function ensureSampleMarkets(): void
     {
+    }
+
+    /** Newest sync time across listed markets ("Y-m-d H:i" UTC), or null before the first sync. */
+    public function lastSyncedAt(): ?string
+    {
+        if (! $this->tablesReady() || ! $this->db->fieldExists('synced_at', self::T_MARKETS)) {
+            return null;
+        }
+        $row = $this->db->table(self::T_MARKETS)->selectMax('synced_at', 'last')->get()->getRowArray();
+
+        return ! empty($row['last']) ? substr((string) $row['last'], 0, 16) : null;
+    }
+
+    /** Distinct categories among listed markets, for the filter. */
+    public function activeCategories(): array
+    {
         if (! $this->tablesReady()) {
-            return;
+            return [];
         }
+        $rows = $this->db->table(self::T_MARKETS)->distinct()->select('category')->where('status', 'active')->orderBy('category', 'ASC')->get()->getResultArray();
 
-        $count = $this->db->table(self::T_MARKETS)->countAllResults();
-        if ($count > 0) {
-            return;
-        }
-
-        $now = date('Y-m-d H:i:s');
-        $markets = [
-            [
-                'provider'            => 'polymarket',
-                'external_id'         => 'poly-fed-rate-cut-q1',
-                'category'            => 'Finance & Macro',
-                'title'               => 'Federal Reserve cuts interest rates by >= 25 bps at next FOMC?',
-                'description'         => 'Resolves to YES if the Federal Open Market Committee lowers the federal funds target range by at least 25 basis points.',
-                'yes_price'           => 0.7200,
-                'no_price'            => 0.2800,
-                'volume_usd_24h'      => 4820000.00,
-                'total_liquidity_usd' => 12500000.00,
-                'resolution_date'     => '2025-03-19 18:00:00',
-                'chain'               => 'polygon',
-                'contract_address'    => '0x4bFb41d5B3570DeFd03C39a9A4D8dE6Bd8B8982E',
-            ],
-            [
-                'provider'            => 'polymarket',
-                'external_id'         => 'poly-btc-125k',
-                'category'            => 'Crypto',
-                'title'               => 'Bitcoin reaches $125,000 before July 1, 2025?',
-                'description'         => 'Resolves to YES if the price of Bitcoin according to major index feeds touches or exceeds $125,000 USD at any point before July 1, 2025.',
-                'yes_price'           => 0.6400,
-                'no_price'            => 0.3600,
-                'volume_usd_24h'      => 8950000.00,
-                'total_liquidity_usd' => 24100000.00,
-                'resolution_date'     => '2025-07-01 00:00:00',
-                'chain'               => 'polygon',
-                'contract_address'    => '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174',
-            ],
-            [
-                'provider'            => 'kalshi',
-                'external_id'         => 'kalshi-cpi-yoy-sub25',
-                'category'            => 'Finance & Macro',
-                'title'               => 'US Core CPI YoY inflation falls below 2.5% in 2025?',
-                'description'         => 'CFTC-regulated event contract resolving to YES if the Bureau of Labor Statistics reports a 12-month Core CPI change below 2.5%.',
-                'yes_price'           => 0.4100,
-                'no_price'            => 0.5900,
-                'volume_usd_24h'      => 1420000.00,
-                'total_liquidity_usd' => 5200000.00,
-                'resolution_date'     => '2025-06-15 12:30:00',
-                'chain'               => 'kalshi_cftc',
-                'contract_address'    => null,
-            ],
-            [
-                'provider'            => 'polymarket',
-                'external_id'         => 'poly-chiefs-superbowl-repeat',
-                'category'            => 'Sports',
-                'title'               => 'Kansas City Chiefs win Super Bowl LIX?',
-                'description'         => 'Resolves to YES if the Kansas City Chiefs win the NFL championship game in New Orleans.',
-                'yes_price'           => 0.3100,
-                'no_price'            => 0.6900,
-                'volume_usd_24h'      => 6250000.00,
-                'total_liquidity_usd' => 18900000.00,
-                'resolution_date'     => '2025-02-10 03:00:00',
-                'chain'               => 'polygon',
-                'contract_address'    => '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359',
-            ],
-            [
-                'provider'            => 'polymarket',
-                'external_id'         => 'poly-celtics-nba-champs',
-                'category'            => 'Sports',
-                'title'               => 'Boston Celtics repeat as NBA Champions in 2025?',
-                'description'         => 'Resolves to YES if the Boston Celtics win the 2025 NBA Finals.',
-                'yes_price'           => 0.2800,
-                'no_price'            => 0.7200,
-                'volume_usd_24h'      => 3120000.00,
-                'total_liquidity_usd' => 9800000.00,
-                'resolution_date'     => '2025-06-25 00:00:00',
-                'chain'               => 'polygon',
-                'contract_address'    => '0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063',
-            ],
-            [
-                'provider'            => 'polymarket',
-                'external_id'         => 'poly-ai-swebench-75',
-                'category'            => 'Tech & AI',
-                'title'               => 'Frontier AI model achieves > 75% on verified SWE-bench in 2025?',
-                'description'         => 'Resolves to YES if any publicly documented frontier model (Google DeepMind, Anthropic, OpenAI) verifies a score exceeding 75% on SWE-bench.',
-                'yes_price'           => 0.5800,
-                'no_price'            => 0.4200,
-                'volume_usd_24h'      => 2150000.00,
-                'total_liquidity_usd' => 6400000.00,
-                'resolution_date'     => '2025-12-31 23:59:59',
-                'chain'               => 'polygon',
-                'contract_address'    => '0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619',
-            ],
-        ];
-
-        foreach ($markets as $m) {
-            $m['status'] = 'active';
-            $m['created_at'] = $now;
-            $m['updated_at'] = $now;
-            $this->db->table(self::T_MARKETS)->insert($m);
-        }
+        return array_values(array_filter(array_column($rows, 'category')));
     }
 
     /**
@@ -151,8 +80,6 @@ class PredictionMarketsService
         if (! $this->tablesReady()) {
             return [];
         }
-
-        $this->ensureSampleMarkets();
 
         $b = $this->db->table(self::T_MARKETS)->where('status', 'active');
         if ($category !== null && $category !== 'all' && $category !== '') {
@@ -200,6 +127,11 @@ class PredictionMarketsService
      */
     public function prepareOrder(int $userId, int $marketId, string $outcome, float $amountUsd, ?string $userWallet = null): array
     {
+        // Real-money orders stay off: this path never had a real Polymarket or
+        // Kalshi integration, and it would need its own legal and money approval.
+        if (! self::liveOrdersEnabled()) {
+            throw new \RuntimeException('Real-money prediction orders are not available. Use paper trading with virtual credits.');
+        }
         if ($userId <= 0) {
             throw new \InvalidArgumentException('Unauthenticated user cannot place prediction orders.');
         }
@@ -321,19 +253,32 @@ class PredictionMarketsService
 
         $outcome = strtoupper(trim($outcome));
         if (! in_array($outcome, ['YES', 'NO'], true)) {
-            $outcome = 'YES';
+            throw new \InvalidArgumentException('Pick YES or NO.');
+        }
+
+        if (! in_array((string) ($market['status'] ?? ''), ['active', 'tracked'], true)) {
+            throw new \RuntimeException('This market is closed to new paper trades.');
+        }
+        if (! empty($market['resolution_date']) && strtotime((string) $market['resolution_date'] . ' UTC') <= time()) {
+            throw new \RuntimeException('This market has passed its close time.');
+        }
+        if (! empty($market['synced_at']) && strtotime((string) $market['synced_at']) < time() - self::MAX_PRICE_AGE_HOURS * 3600) {
+            throw new \RuntimeException('Prices for this market are out of date. Refresh prices and try again.');
         }
 
         $price = $outcome === 'YES' ? (float) $market['yes_price'] : (float) $market['no_price'];
         $price = max(0.01, min(0.99, $price));
 
-        $amountCredits = max(1.0, round($amountCredits, 2));
+        if (! is_finite($amountCredits) || $amountCredits < 1.0) {
+            throw new \InvalidArgumentException('Enter at least 1 credit.');
+        }
+        $amountCredits = round(min($amountCredits, 100000.0), 2);
 
         $tracker = new SportsBetTrackerService($this->db);
         $currentBalance = $tracker->getPaperBalance($userId);
 
         if ($currentBalance < $amountCredits) {
-            throw new \RuntimeException(sprintf('Insufficient virtual credits ($%.2f available, $%.2f requested).', $currentBalance, $amountCredits));
+            throw new \RuntimeException(sprintf('Not enough virtual credits (%.2f available, %.2f requested).', $currentBalance, $amountCredits));
         }
 
         $sharesCount = round($amountCredits / $price, 4);
@@ -461,7 +406,7 @@ class PredictionMarketsService
         }
 
         $b = $this->db->table(self::T_ORDERS . ' o')
-            ->select('o.*, m.title as market_title, m.category as market_category, m.provider as market_provider, m.chain as market_chain')
+            ->select('o.*, m.title as market_title, m.category as market_category, m.provider as market_provider, m.chain as market_chain, m.yes_price as market_yes, m.no_price as market_no, m.status as market_status')
             ->join(self::T_MARKETS . ' m', 'm.id = o.market_id', 'left')
             ->where('o.user_id', $userId);
 

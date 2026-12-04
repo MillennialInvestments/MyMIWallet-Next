@@ -2,11 +2,13 @@
 # Installs the MyMI Sports data timers from the live release.
 #
 #   sudo bash scripts/ops/systemd/install-mymi-sports-timers.sh            # preview only, changes nothing
-#   sudo bash scripts/ops/systemd/install-mymi-sports-timers.sh --apply    # install + enable both
-#   sudo bash scripts/ops/systemd/install-mymi-sports-timers.sh --remove   # disable + remove both
+#   sudo bash scripts/ops/systemd/install-mymi-sports-timers.sh --apply    # install + enable all
+#   sudo bash scripts/ops/systemd/install-mymi-sports-timers.sh --remove   # disable + remove all
 #
 # mymi-sports-stats  daily 08:30 Chicago   php spark sports:import --provider nflverse   (free, one download)
 # mymi-sports-lines  Tue+Sat 10:00 Chicago php spark sports:lines (Odds API, ~3 credits/game, keeps 120 in reserve)
+# mymi-sports-markets hourly               php spark sports:markets (Polymarket + Kalshi public prices, free; settles paper trades)
+# mymi-sports-leagues daily 07:45 Chicago  php spark sports:leagues (NHL + MLB official public APIs, free)
 #
 # Both run as www-data in /apps/TBI/www/mymiwallet/current and only write bf_sports_* tables
 # and writable/cache/nflverse/. Logs: journalctl -u mymi-sports-stats -u mymi-sports-lines
@@ -15,7 +17,7 @@ BASE="${BASE:-/apps/TBI/www/mymiwallet}"
 SRC="$BASE/current/scripts/ops/systemd"
 DST="${DST:-/etc/systemd/system}"
 BACKUP_ROOT="${BACKUP_ROOT:-/apps/TBI/backups/mymi-sports-timers}"
-TIMERS="mymi-sports-stats mymi-sports-lines"
+TIMERS="mymi-sports-stats mymi-sports-lines mymi-sports-markets mymi-sports-leagues"
 APPLY=0; REMOVE=0
 for a in "$@"; do
   case "$a" in
@@ -28,7 +30,7 @@ done
 say()  { printf '%s\n' "$*"; }
 stop() { say "STOP: $*"; say "SEMANTIC_RESULT=BLOCKED_SAFETY"; exit 2; }
 
-[ -f "$BASE/current/app/Commands/Sports/SportsLines.php" ] || stop "the live release has no sports commands; deploy first"
+[ -f "$BASE/current/app/Commands/Sports/SportsMarkets.php" ] || stop "the live release does not have the sports:markets command yet; deploy first"
 
 if [ "$REMOVE" -eq 1 ]; then
   [ "$(id -u)" -eq 0 ] || stop "run with sudo"

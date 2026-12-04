@@ -7,13 +7,21 @@ namespace App\Modules\Sports\Libraries;
 use CodeIgniter\Database\BaseConnection;
 
 /**
- * Service managing Gamified Social Competitions & Leaderboards.
- * Fully compliant with UIGEA 31 U.S.C. § 5362(1)(E)(ix) (Skill-based Fantasy / Social Gaming).
- * Users compete with virtual bankrolls; zero cash or crypto is wagered.
+ * Paper-trading standings for the prediction markets hub.
+ *
+ * Every number comes from users' own settled paper trades (virtual credits
+ * only). There are no prizes, entry fees or cash. Names are masked so one
+ * user's account id or username is never shown to another user.
  */
 class GamificationLeaderboardService
 {
     public const TABLE = 'bf_sports_gamified_leaderboard';
+
+    /** Seasonal key used by the XP table since it was created. */
+    public const SEASON_KEY = 2025;
+
+    /** Rows an earlier build seeded with invented traders. */
+    public const SEEDED_USERNAMES = ['AlphaSharp_99', 'QuantVigCrusher', 'SatoshiProphet', 'GoldilocksTrader', 'CryptoKelly_X'];
 
     public function __construct(private readonly BaseConnection $db)
     {
@@ -24,138 +32,43 @@ class GamificationLeaderboardService
         return $this->db->tableExists(self::TABLE, false);
     }
 
-    /**
-     * Seeds initial community rankings if empty.
-     */
-    public function ensureSampleLeaderboard(): void
+    /** Removes the invented traders an earlier build seeded. Returns rows removed. */
+    public function removeSeededRows(): int
     {
         if (! $this->tablesReady()) {
-            return;
+            return 0;
         }
+        $this->db->table(self::TABLE)->whereIn('username', self::SEEDED_USERNAMES)->where('user_id >=', 1001)->where('user_id <=', 1005)->delete();
 
-        $count = $this->db->table(self::TABLE)->countAllResults();
-        if ($count > 0) {
-            return;
-        }
+        return (int) $this->db->affectedRows();
+    }
 
-        $now = date('Y-m-d H:i:s');
-        $community = [
-            [
-                'user_id'           => 1001,
-                'username'          => 'AlphaSharp_99',
-                'avatar_badge'      => 'legend',
-                'tier_level'        => 5,
-                'season_year'       => 2025,
-                'virtual_bankroll'  => 6840.50,
-                'total_predictions' => 142,
-                'won_predictions'   => 94,
-                'lost_predictions'  => 48,
-                'win_rate_pct'      => 66.20,
-                'net_roi_pct'       => 173.62,
-                'current_streak'    => 7,
-                'best_streak'       => 11,
-                'xp_points'         => 14200,
-            ],
-            [
-                'user_id'           => 1002,
-                'username'          => 'QuantVigCrusher',
-                'avatar_badge'      => 'whale',
-                'tier_level'        => 4,
-                'season_year'       => 2025,
-                'virtual_bankroll'  => 5210.00,
-                'total_predictions' => 118,
-                'won_predictions'   => 74,
-                'lost_predictions'  => 44,
-                'win_rate_pct'      => 62.71,
-                'net_roi_pct'       => 108.40,
-                'current_streak'    => 4,
-                'best_streak'       => 9,
-                'xp_points'         => 10800,
-            ],
-            [
-                'user_id'           => 1003,
-                'username'          => 'SatoshiProphet',
-                'avatar_badge'      => 'prodigy',
-                'tier_level'        => 4,
-                'season_year'       => 2025,
-                'virtual_bankroll'  => 4480.25,
-                'total_predictions' => 95,
-                'won_predictions'   => 58,
-                'lost_predictions'  => 37,
-                'win_rate_pct'      => 61.05,
-                'net_roi_pct'       => 79.21,
-                'current_streak'    => 3,
-                'best_streak'       => 8,
-                'xp_points'         => 8900,
-            ],
-            [
-                'user_id'           => 1004,
-                'username'          => 'GoldilocksTrader',
-                'avatar_badge'      => 'sharp',
-                'tier_level'        => 3,
-                'season_year'       => 2025,
-                'virtual_bankroll'  => 3820.00,
-                'total_predictions' => 76,
-                'won_predictions'   => 45,
-                'lost_predictions'  => 31,
-                'win_rate_pct'      => 59.21,
-                'net_roi_pct'       => 52.80,
-                'current_streak'    => 2,
-                'best_streak'       => 6,
-                'xp_points'         => 6400,
-            ],
-            [
-                'user_id'           => 1005,
-                'username'          => 'CryptoKelly_X',
-                'avatar_badge'      => 'sharp',
-                'tier_level'        => 3,
-                'season_year'       => 2025,
-                'virtual_bankroll'  => 3410.75,
-                'total_predictions' => 64,
-                'won_predictions'   => 38,
-                'lost_predictions'  => 26,
-                'win_rate_pct'      => 59.38,
-                'net_roi_pct'       => 36.43,
-                'current_streak'    => 5,
-                'best_streak'       => 7,
-                'xp_points'         => 5200,
-            ],
-        ];
-
-        foreach ($community as $row) {
-            $row['created_at'] = $now;
-            $row['updated_at'] = $now;
-            $this->db->table(self::TABLE)->insert($row);
-        }
+    /** Kept for callers from earlier builds; seeds nothing now. */
+    public function ensureSampleLeaderboard(): void
+    {
     }
 
     /**
+     * Standings from settled paper trades: best ROI first (minimum one settled
+     * trade), then XP.
+     *
      * @return list<array<string,mixed>>
      */
-    public function getLeaderboard(int $limit = 50): array
+    public function getLeaderboard(int $limit = 50, int $viewerId = 0): array
     {
-        if (! $this->tablesReady()) {
-            return [];
+        $rows = $this->standings();
+        $rows = array_values(array_filter($rows, static fn ($r) => $r['settled'] > 0));
+        usort($rows, static fn ($a, $b) => [$b['net_roi_pct'], $b['xp_points']] <=> [$a['net_roi_pct'], $a['xp_points']]);
+
+        $out = [];
+        foreach (array_slice($rows, 0, max(1, $limit)) as $i => $r) {
+            $r['rank'] = $i + 1;
+            $r['username'] = $r['user_id'] === $viewerId ? 'You' : self::maskName($r['user_id']);
+            $r['is_viewer'] = $r['user_id'] === $viewerId;
+            $out[] = $r;
         }
 
-        $this->ensureSampleLeaderboard();
-
-        $rows = $this->db->table(self::TABLE)
-            ->where('season_year', 2025)
-            ->orderBy('net_roi_pct', 'DESC')
-            ->orderBy('xp_points', 'DESC')
-            ->limit($limit)
-            ->get()
-            ->getResultArray();
-
-        $ranked = [];
-        $rank = 1;
-        foreach ($rows as $r) {
-            $r['rank'] = $rank++;
-            $ranked[] = $r;
-        }
-
-        return $ranked;
+        return $out;
     }
 
     public function getUserPrestige(int $userId, ?string $username = null): array
@@ -163,91 +76,123 @@ class GamificationLeaderboardService
         return $this->getUserStats($userId, $username);
     }
 
+    /** No tournaments or prizes are offered. */
     public function getWeeklyTournamentInfo(): array
     {
-        return $this->getWeeklyContest();
+        return [];
+    }
+
+    /** No tournaments or prizes are offered. */
+    public function getWeeklyContest(): array
+    {
+        return [];
     }
 
     /**
-     * Gets or creates user gamified profile.
+     * The viewer's own paper-trading record.
      *
      * @return array<string,mixed>
      */
     public function getUserStats(int $userId, ?string $username = null): array
     {
-        $default = [
-            'user_id'           => $userId,
-            'username'          => $username ?? ('User_' . $userId),
-            'avatar_badge'      => 'rookie',
-            'tier_level'        => 1,
-            'season_year'       => 2025,
-            'virtual_bankroll'  => 2500.00,
-            'total_predictions' => 0,
-            'won_predictions'   => 0,
-            'lost_predictions'  => 0,
-            'win_rate_pct'      => 0.00,
-            'net_roi_pct'       => 0.00,
-            'current_streak'    => 0,
-            'best_streak'       => 0,
-            'xp_points'         => 0,
-            'rank'              => 999,
+        $blank = [
+            'user_id' => $userId, 'username' => $username ?? 'You', 'trades' => 0, 'open' => 0, 'settled' => 0,
+            'won_predictions' => 0, 'lost_predictions' => 0, 'win_rate_pct' => 0.0, 'net_roi_pct' => 0.0,
+            'staked' => 0.0, 'returned' => 0.0, 'xp_points' => 0, 'current_streak' => 0, 'best_streak' => 0,
+            'rank' => null, 'ranked_users' => 0,
         ];
-
-        if ($userId <= 0 || ! $this->tablesReady()) {
-            return $default;
+        if ($userId <= 0) {
+            return $blank;
+        }
+        $all = $this->standings($userId);
+        $mine = null;
+        foreach ($all as $r) {
+            if ($r['user_id'] === $userId) {
+                $mine = $r;
+            }
+        }
+        $ranked = array_values(array_filter($this->standings(), static fn ($r) => $r['settled'] > 0));
+        $mine = array_merge($blank, $mine ?? [], ['username' => $username ?? 'You']);
+        $mine['ranked_users'] = count($ranked);
+        if ($mine['settled'] > 0) {
+            $better = 0;
+            foreach ($ranked as $r) {
+                if ([$r['net_roi_pct'], $r['xp_points']] > [$mine['net_roi_pct'], $mine['xp_points']]) {
+                    $better++;
+                }
+            }
+            $mine['rank'] = $better + 1;
         }
 
-        $row = $this->db->table(self::TABLE)
-            ->where('user_id', $userId)
-            ->where('season_year', 2025)
-            ->get()
-            ->getRowArray();
+        return $mine;
+    }
 
-        if ($row === null) {
-            $now = date('Y-m-d H:i:s');
-            $row = $default;
-            $row['created_at'] = $now;
-            $row['updated_at'] = $now;
-            unset($row['rank']);
-            $this->db->table(self::TABLE)->insert($row);
-            $row['rank'] = $this->db->table(self::TABLE)->where('season_year', 2025)->countAllResults();
-            return $row;
-        }
-
-        // Calculate rank
-        $better = $this->db->table(self::TABLE)
-            ->where('season_year', 2025)
-            ->where('net_roi_pct >', (float) $row['net_roi_pct'])
-            ->countAllResults();
-
-        $row['rank'] = $better + 1;
-
-        return $row;
+    public static function maskName(int $userId): string
+    {
+        return 'Trader ' . strtoupper(substr(hash('sha256', 'mymi-paper-' . $userId), 0, 5));
     }
 
     /**
-     * Returns weekly UIGEA-exempt skill prediction tournament details.
+     * Per-user totals from paper orders.
      *
-     * @return array<string,mixed>
+     * @return list<array<string,mixed>>
      */
-    public function getWeeklyContest(): array
+    private function standings(?int $onlyUser = null): array
     {
-        return [
-            'title'             => 'Week 13 Quantitative Strategy Challenge',
-            'rule_type'         => 'UIGEA § 5362(1)(E)(ix) Skill-Based Tournament',
-            'status'            => 'active',
-            'entry_cost'        => 'FREE (Zero Purchase Necessary)',
-            'prize_pool_usd'    => '1,500 USDC',
-            'participants'      => 248,
-            'picks_required'    => 5,
-            'scoring_method'    => 'Net ROI % across 5 quantitative prop/market selections',
-            'starts_at'         => '2025-01-01 00:00:00',
-            'ends_at'           => '2025-01-07 23:59:59',
-            'top_rewards'       => [
-                '1st Place' => '750 USDC + Legend Badge + Pro Year Pass',
-                '2nd Place' => '450 USDC + Whale Badge',
-                '3rd Place' => '300 USDC + Sharp Badge',
-            ],
-        ];
+        $to = PredictionMarketsService::T_ORDERS;
+        if (! $this->db->tableExists($to, false) || ! $this->db->fieldExists('is_paper_trade', $to)) {
+            return [];
+        }
+        $b = $this->db->table($to)->select('user_id, status, total_amount_usd, settled_payout, updated_at')->where('is_paper_trade', 1);
+        if ($onlyUser !== null) {
+            $b->where('user_id', $onlyUser);
+        }
+        $orders = $b->orderBy('updated_at', 'ASC')->orderBy('id', 'ASC')->get()->getResultArray();
+
+        $xp = [];
+        if ($this->tablesReady()) {
+            $xq = $this->db->table(self::TABLE)->select('user_id, xp_points')->where('season_year', self::SEASON_KEY);
+            if ($onlyUser !== null) {
+                $xq->where('user_id', $onlyUser);
+            }
+            foreach ($xq->get()->getResultArray() as $r) {
+                $xp[(int) $r['user_id']] = (int) $r['xp_points'];
+            }
+        }
+
+        $users = [];
+        foreach ($orders as $o) {
+            $u = (int) $o['user_id'];
+            $users[$u] ??= ['user_id' => $u, 'trades' => 0, 'open' => 0, 'settled' => 0, 'won_predictions' => 0, 'lost_predictions' => 0,
+                'staked' => 0.0, 'returned' => 0.0, 'current_streak' => 0, 'best_streak' => 0];
+            $r = &$users[$u];
+            $r['trades']++;
+            if ($o['status'] === 'confirmed') {
+                $r['open']++;
+            } elseif (in_array($o['status'], ['won', 'lost'], true)) {
+                $r['settled']++;
+                $r['staked'] += (float) $o['total_amount_usd'];
+                $r['returned'] += (float) $o['settled_payout'];
+                if ($o['status'] === 'won') {
+                    $r['won_predictions']++;
+                    $r['current_streak']++;
+                    $r['best_streak'] = max($r['best_streak'], $r['current_streak']);
+                } else {
+                    $r['lost_predictions']++;
+                    $r['current_streak'] = 0;
+                }
+            }
+            unset($r);
+        }
+
+        $out = [];
+        foreach ($users as $u => $r) {
+            $r['win_rate_pct'] = $r['settled'] > 0 ? round($r['won_predictions'] / $r['settled'] * 100, 1) : 0.0;
+            $r['net_roi_pct'] = $r['staked'] > 0 ? round(($r['returned'] - $r['staked']) / $r['staked'] * 100, 1) : 0.0;
+            $r['xp_points'] = $xp[$u] ?? 0;
+            $out[] = $r;
+        }
+
+        return $out;
     }
 }

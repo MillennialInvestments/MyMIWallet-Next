@@ -200,10 +200,11 @@ final class MlbSplitsCalculator
             foreach ($games as $g) {
                 $val = self::batterMarketValue($market, $g);
                 $allValues[] = $val;
-                $hand = strtoupper((string) ($g['opp_pitcher_hand'] ?? 'R'));
+                // Real game logs do not carry the opposing starter's hand ('U'); those games count only overall.
+                $hand = strtoupper((string) ($g['opp_pitcher_hand'] ?? 'U'));
                 if ($hand === 'L') {
                     $vsLhp[] = $val;
-                } else {
+                } elseif ($hand === 'R') {
                     $vsRhp[] = $val;
                 }
             }
