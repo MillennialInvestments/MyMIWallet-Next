@@ -1,3 +1,8 @@
+<?php
+$sharingGuideUrl ??= site_url('API/Discord/sharingGuide');
+$onboardingSteps ??= [];
+$commands ??= [];
+?>
 <div class="container py-4">
     <div class="row">
         <div class="col-md-8">

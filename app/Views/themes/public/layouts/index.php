@@ -11,13 +11,16 @@ $authUserId = null;
 
 $session = service('session');
 $request = service('request');
+$siteSettings = $siteSettings ?? config('SiteSettings');
+$uri = $uri ?? $request->getUri();
+$userAgent = $userAgent ?? (method_exists($request, 'getUserAgent') ? $request->getUserAgent() : null);
 
 $subViewData['siteSettings'] = $siteSettings;
 $subViewData['request'] = $request;
 $subViewData['session'] = $session;
-$subViewData['siteSettings'] = $siteSettings;
 $subViewData['uri'] = $uri;
 $subViewData['userAgent'] = $userAgent;
+$subViewData['pageTitle'] = $pageTitle ?? ($meta['title'] ?? 'MyMI Wallet');
 
 echo view('themes/public/layouts/header', $subViewData);
 ?>
