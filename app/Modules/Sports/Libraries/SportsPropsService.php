@@ -1552,7 +1552,7 @@ final class SportsPropsService
         $attr = match ($sport) {
             'MLB'   => LeagueStatsImporter::MLB_ATTRIBUTION,
             'NHL'   => LeagueStatsImporter::NHL_ATTRIBUTION,
-            'NBA'   => KeyedLeagueImporter::NBA_ATTRIBUTION,
+            'NBA'   => KeyedLeagueImporter::lastRun($this->db, 'NBA')['attribution'] ?? KeyedLeagueImporter::NBA_ATTRIBUTION,
             default => '',
         };
 

@@ -143,3 +143,15 @@ Migration: `2026-12-04-000100_AddPredictionMarketSourceFields` (additive: source
 | College | CollegeFootballData.com | `CFBD_API_KEY` | FBS SP+ ratings and the latest AP rank. College basketball stays demo. |
 
 Each run is recorded in `bf_sports_feed_runs` (migration `2026-12-04-000300_CreateSportsFeedRunsTable`), which decides whether a tab shows its source line or the demo banner. Run one by hand with `php spark sports:leagues --league=nba|soccer|college`.
+
+### API-Sports is the primary source (Tim's choice, 2026-12-04)
+
+When `API_SPORTS_KEY` is set, `sports:leagues` loads NBA, soccer and college football from API-Sports (`ApiSportsLeagueImporter`). The dedicated keys above are only used when it is not set. The free API-Sports plan allows 100 requests a day per sport, and the imports stay well under that:
+
+| League | Requests per run | What it loads |
+| --- | --- | --- |
+| NBA (`v2.nba.api-sports.io`) | 31: the season schedule plus one per team | Box scores for finished regular-season games in the last 30 days, and defense ranks |
+| Soccer (`v3.football.api-sports.io`) | 2: EPL (39) and UCL (2), one each | Team form from results, and fixtures for the next 14 days. Goals, not xG |
+| College football (`v1.american-football.api-sports.io`) | 1: NCAA (league 2) | Points for, points against and margin per game, for teams with 4 or more games. No AP rank |
+
+API-Sports reports plan limits, such as a season the plan does not cover, in its `errors` field. The import fails with that message and keeps the old data.

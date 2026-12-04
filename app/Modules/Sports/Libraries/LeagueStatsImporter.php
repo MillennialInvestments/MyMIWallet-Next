@@ -258,7 +258,8 @@ final class LeagueStatsImporter
      * @param array<int,list<array<string,mixed>>> $logs
      * @return array{players:int, logs:int, removed_sample:int}
      */
-    public function replaceLeague(string $sport, string $provider, array $players, array $logs, callable $tableFor): array
+    /** @param list<string> $alsoReplace other providers of this league whose rows go too (a source switch) */
+    public function replaceLeague(string $sport, string $provider, array $players, array $logs, callable $tableFor, array $alsoReplace = []): array
     {
         $players = array_filter($players, static fn ($p, $id) => ($logs[$id] ?? []) !== [] && $p[0] !== '', ARRAY_FILTER_USE_BOTH);
         if (count($players) < 10) {
@@ -271,7 +272,7 @@ final class LeagueStatsImporter
 
         $this->db->transStart();
         $removedSample = 0;
-        foreach ([$provider, 'sample'] as $prov) {
+        foreach (array_unique([$provider, 'sample', ...$alsoReplace]) as $prov) {
             $old = array_map('intval', array_column($this->db->table($tp)->select('id')->where('sport', $sport)->where('provider', $prov)->get()->getResultArray(), 'id'));
             if ($old !== []) {
                 foreach ($logTables as $t) {

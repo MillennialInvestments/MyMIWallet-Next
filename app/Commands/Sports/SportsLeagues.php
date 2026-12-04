@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Commands\Sports;
 
 use App\Commands\SafeBaseCommand;
+use App\Modules\Sports\Libraries\ApiSportsLeagueImporter;
 use App\Modules\Sports\Libraries\KeyedLeagueImporter;
 use App\Modules\Sports\Libraries\LeagueStatsImporter;
 use CodeIgniter\CLI\CLI;
@@ -12,9 +13,10 @@ use CodeIgniter\CLI\CLI;
 /**
  * Imports real league data and replaces the demo rows:
  *  - NHL and MLB from the leagues' free public APIs (no key), a few minutes.
- *  - NBA, soccer (EPL + Champions League) and college football from keyed
- *    feeds (BALLDONTLIE_API_KEY, FOOTBALL_DATA_API_KEY, CFBD_API_KEY in .env).
- *    With --league=all a feed without its key is skipped, not failed.
+ *  - NBA, soccer (EPL + Champions League) and college football from
+ *    API-Sports (API_SPORTS_KEY in .env). If that key is not set, each falls
+ *    back to its own feed key (BALLDONTLIE_API_KEY, FOOTBALL_DATA_API_KEY,
+ *    CFBD_API_KEY). With --league=all a league with no key is skipped, not failed.
  */
 class SportsLeagues extends SafeBaseCommand
 {
@@ -45,14 +47,17 @@ class SportsLeagues extends SafeBaseCommand
 
         $free = new LeagueStatsImporter(db_connect());
         $keyed = new KeyedLeagueImporter(db_connect());
+        $apiSports = new ApiSportsLeagueImporter(db_connect());
         $out = [];
         $code = 0;
         foreach ($all as $l) {
             if ($league !== 'all' && $league !== $l) {
                 continue;
             }
-            if ($league === 'all' && in_array($l, ['nba', 'soccer', 'college'], true) && ! $keyed->hasKey($l)) {
-                $out[$l] = ['status' => 'SKIPPED', 'reason' => KeyedLeagueImporter::ENV_KEYS[$l] . ' not set'];
+            $keyedLeague = in_array($l, ['nba', 'soccer', 'college'], true);
+            $useApiSports = $keyedLeague && ($apiSports->hasKey() || ! $keyed->hasKey($l));
+            if ($league === 'all' && $keyedLeague && ! $apiSports->hasKey() && ! $keyed->hasKey($l)) {
+                $out[$l] = ['status' => 'SKIPPED', 'reason' => ApiSportsLeagueImporter::ENV_KEY . ' (or ' . KeyedLeagueImporter::ENV_KEYS[$l] . ') not set'];
 
                 continue;
             }
@@ -60,9 +65,9 @@ class SportsLeagues extends SafeBaseCommand
                 $out[$l] = match ($l) {
                     'nhl'     => $free->importNhl($season),
                     'mlb'     => $free->importMlb($season),
-                    'nba'     => $keyed->importNba($season),
-                    'soccer'  => $keyed->importSoccer(),
-                    'college' => $keyed->importCollegeFootball($season),
+                    'nba'     => $useApiSports ? $apiSports->importNba($season) : $keyed->importNba($season),
+                    'soccer'  => $useApiSports ? $apiSports->importSoccer($season) : $keyed->importSoccer(),
+                    'college' => $useApiSports ? $apiSports->importCollegeFootball($season) : $keyed->importCollegeFootball($season),
                 };
             } catch (\Throwable $e) {
                 $out[$l] = ['status' => 'FAIL', 'reason' => $e->getMessage()];

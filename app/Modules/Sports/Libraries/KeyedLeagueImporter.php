@@ -24,6 +24,9 @@ final class KeyedLeagueImporter
 
     public const NBA_PROVIDER = 'balldontlie';
     public const NBA_ATTRIBUTION = 'Stats: balldontlie.io';
+
+    /** Every NBA source: an import from one replaces rows from the others. */
+    public const NBA_SOURCES = [self::NBA_PROVIDER, 'apisports'];
     public const SOCCER_ATTRIBUTION = 'Data: football-data.org (goals, not xG)';
     public const CFB_ATTRIBUTION = 'Data: CollegeFootballData.com (SP+ ratings)';
 
@@ -139,40 +142,60 @@ final class KeyedLeagueImporter
             }
         }
 
-        $players = [];
-        $logs = [];
-        $allowed = []; // team => game key => [pts, reb, ast, threes]
+        $norm = [];
         foreach ($rows as $r) {
             $teamId = (int) ($r['team']['id'] ?? 0);
             $g = (array) ($r['game'] ?? []);
             $homeId = (int) ($g['home_team_id'] ?? 0);
             $awayId = (int) ($g['visitor_team_id'] ?? 0);
-            $oppId = $teamId === $homeId ? $awayId : $homeId;
-            $team = $abbr[$teamId] ?? '';
-            $opp = $abbr[$oppId] ?? '';
-            $date = substr((string) ($g['date'] ?? ''), 0, 10);
-            $min = self::minutes((string) ($r['min'] ?? '0'));
-            if ($team === '' || $opp === '' || $date === '' || ! empty($g['postseason'])) {
+            if (! empty($g['postseason'])) {
                 continue;
             }
-            $line = ['pts' => (int) ($r['pts'] ?? 0), 'reb' => (int) ($r['reb'] ?? 0), 'ast' => (int) ($r['ast'] ?? 0), 'threes' => (int) ($r['fg3m'] ?? 0)];
-            $gameKey = (string) ($g['id'] ?? $date);
+            $norm[] = [
+                'pid' => (int) ($r['player']['id'] ?? 0), 'name' => trim((string) ($r['player']['first_name'] ?? '') . ' ' . (string) ($r['player']['last_name'] ?? '')),
+                'pos' => (string) ($r['player']['position'] ?? ''), 'team' => $abbr[$teamId] ?? '', 'opp' => $abbr[$teamId === $homeId ? $awayId : $homeId] ?? '',
+                'home' => $teamId === $homeId, 'date' => substr((string) ($g['date'] ?? ''), 0, 10), 'game' => (string) ($g['id'] ?? ''),
+                'min' => self::minutes((string) ($r['min'] ?? '0')), 'pts' => (int) ($r['pts'] ?? 0), 'reb' => (int) ($r['reb'] ?? 0),
+                'ast' => (int) ($r['ast'] ?? 0), 'threes' => (int) ($r['fg3m'] ?? 0), 'stl' => (int) ($r['stl'] ?? 0), 'blk' => (int) ($r['blk'] ?? 0),
+                'tov' => (int) ($r['turnover'] ?? 0),
+            ];
+        }
+
+        return $this->saveNba($season, $norm, self::NBA_PROVIDER, self::NBA_ATTRIBUTION, 'balldontlie');
+    }
+
+    /**
+     * Saves normalized NBA box-score rows (one per player per game, including
+     * players who did not play) as players, logs and team defense ranks, in
+     * one transaction. Shared by every NBA source.
+     *
+     * @param list<array{pid:int,name:string,pos:string,team:string,opp:string,home:bool,date:string,game:string,min:float,pts:int,reb:int,ast:int,threes:int,stl:int,blk:int,tov:int}> $rows
+     * @return array<string,mixed>
+     */
+    public function saveNba(int $season, array $rows, string $provider, string $attribution, string $sourceName): array
+    {
+        $players = [];
+        $logs = [];
+        $allowed = []; // team => game key => [pts, reb, ast, threes]
+        foreach ($rows as $r) {
+            $team = substr(strtoupper($r['team']), 0, 8);
+            $opp = substr(strtoupper($r['opp']), 0, 8);
+            $date = $r['date'];
+            if ($team === '' || $opp === '' || $date === '') {
+                continue;
+            }
+            $line = ['pts' => $r['pts'], 'reb' => $r['reb'], 'ast' => $r['ast'], 'threes' => $r['threes']];
+            $gameKey = $r['game'] !== '' ? $r['game'] : $date . $team . $opp;
             $allowed[$opp][$gameKey] ??= ['pts' => 0, 'reb' => 0, 'ast' => 0, 'threes' => 0];
             foreach ($line as $k => $v) {
                 $allowed[$opp][$gameKey][$k] += $v;
             }
-            if ($min <= 0) {
+            if ($r['min'] <= 0 || $r['pid'] <= 0 || $r['name'] === '') {
                 continue; // did not play
             }
-            $pid = (int) ($r['player']['id'] ?? 0);
-            $name = trim((string) ($r['player']['first_name'] ?? '') . ' ' . (string) ($r['player']['last_name'] ?? ''));
-            if ($pid <= 0 || $name === '') {
-                continue;
-            }
-            $players[$pid] = [$name, $team, substr(strtoupper((string) ($r['player']['position'] ?? '')), 0, 8), false];
-            $logs[$pid][] = ['season' => $season, 'game_date' => $date, 'opponent' => $opp, 'home_away' => $teamId === $homeId ? 'H' : 'A',
-                'minutes' => min(99.9, $min), 'steals' => (int) ($r['stl'] ?? 0), 'blocks' => (int) ($r['blk'] ?? 0),
-                'turnovers' => (int) ($r['turnover'] ?? 0)] + $line;
+            $players[$r['pid']] = [$r['name'], $team, substr(strtoupper($r['pos']), 0, 8), false];
+            $logs[$r['pid']][] = ['season' => $season, 'game_date' => $date, 'opponent' => $opp, 'home_away' => $r['home'] ? 'H' : 'A',
+                'minutes' => min(99.9, $r['min']), 'steals' => $r['stl'], 'blocks' => $r['blk'], 'turnovers' => $r['tov']] + $line;
         }
 
         // Rotation players only: three or more games and 12+ minutes a game.
@@ -182,7 +205,7 @@ final class KeyedLeagueImporter
             }
         }
         if (count($allowed) < 20) {
-            throw new RuntimeException('balldontlie returned games for only ' . count($allowed) . ' teams; keeping the old data');
+            throw new RuntimeException($sourceName . ' returned games for only ' . count($allowed) . ' teams; keeping the old data');
         }
 
         $avg = [];
@@ -198,7 +221,7 @@ final class KeyedLeagueImporter
         $this->db->transStart();
         try {
             $counts = (new LeagueStatsImporter($this->db, static fn () => [], 0))
-                ->replaceLeague('NBA', self::NBA_PROVIDER, $players, $logs, static fn () => SportsPropsService::T_NBA_LOGS);
+                ->replaceLeague('NBA', $provider, $players, $logs, static fn () => SportsPropsService::T_NBA_LOGS, self::NBA_SOURCES);
             $this->db->table(SportsPropsService::T_NBA_DEFENSE)->where('season', $season)->delete();
             foreach (array_keys($allowed) as $t) {
                 $this->db->table(SportsPropsService::T_NBA_DEFENSE)->insert([
@@ -215,9 +238,9 @@ final class KeyedLeagueImporter
         if ($this->db->transStatus() === false) {
             throw new RuntimeException('NBA import failed while saving; the old data was kept');
         }
-        $this->recordRun('NBA', self::NBA_PROVIDER, self::NBA_ATTRIBUTION, $counts['logs']);
+        $this->recordRun('NBA', $provider, $attribution, $counts['logs']);
 
-        return ['status' => 'PASS', 'season' => $season] + $counts + ['teams' => count($allowed)];
+        return ['status' => 'PASS', 'season' => $season, 'source' => $sourceName] + $counts + ['teams' => count($allowed)];
     }
 
     // ---------------------------------------------------------------- Soccer
@@ -260,12 +283,35 @@ final class KeyedLeagueImporter
         $to = gmdate('Y-m-d', time() + 14 * 86400);
         $upcoming = (array) ($this->get(self::SOCCER_BASE . 'competitions/' . $code . '/matches?dateFrom=' . $from . '&dateTo=' . $to, $headers)['matches'] ?? []);
 
+        $done = [];
+        foreach ($finished as $m) {
+            $done[] = ['home' => self::soccerTeam((array) ($m['homeTeam'] ?? [])), 'away' => self::soccerTeam((array) ($m['awayTeam'] ?? [])),
+                'hg' => $m['score']['fullTime']['home'] ?? null, 'ag' => $m['score']['fullTime']['away'] ?? null];
+        }
+        $next = [];
+        foreach ($upcoming as $m) {
+            if (! in_array($m['status'] ?? '', ['SCHEDULED', 'TIMED'], true)) {
+                continue;
+            }
+            $next[] = ['home' => self::soccerTeam((array) ($m['homeTeam'] ?? [])), 'away' => self::soccerTeam((array) ($m['awayTeam'] ?? [])),
+                'when' => strtotime((string) ($m['utcDate'] ?? ''))];
+        }
+
+        return $this->saveSoccer($league, $done, $next, 'footballdata', self::SOCCER_ATTRIBUTION);
+    }
+
+    /**
+     * Saves one league's team form and upcoming fixtures. Shared by every soccer source.
+     *
+     * @param list<array{home:?array{code:string,name:string}, away:?array{code:string,name:string}, hg:mixed, ag:mixed}> $finished
+     * @param list<array{home:?array{code:string,name:string}, away:?array{code:string,name:string}, when:int|false}> $upcoming only not-yet-started matches
+     * @return array{teams:int, fixtures:int}
+     */
+    public function saveSoccer(string $league, array $finished, array $upcoming, string $provider, string $attribution): array
+    {
         $teams = [];
         foreach ($finished as $m) {
-            $h = self::soccerTeam((array) ($m['homeTeam'] ?? []));
-            $a = self::soccerTeam((array) ($m['awayTeam'] ?? []));
-            $hg = $m['score']['fullTime']['home'] ?? null;
-            $ag = $m['score']['fullTime']['away'] ?? null;
+            [$h, $a, $hg, $ag] = [$m['home'], $m['away'], $m['hg'], $m['ag']];
             if ($h === null || $a === null || $hg === null || $ag === null) {
                 continue;
             }
@@ -291,7 +337,7 @@ final class KeyedLeagueImporter
             $mp = max(1, $r['mp']);
             $statRows[$t] = [
                 'league' => $league, 'team' => $t, 'team_name' => mb_substr($r['name'], 0, 64), 'matches_played' => min(255, $r['mp']),
-                // No xG on the free feed: these hold real goals per game.
+                // No xG on these feeds: these hold real goals per game.
                 'xg_for_pg' => round($r['gf'] / $mp, 2), 'xg_against_pg' => round($r['ga'] / $mp, 2),
                 'goals_for_pg' => round($r['gf'] / $mp, 2), 'goals_against_pg' => round($r['ga'] / $mp, 2),
                 'clean_sheet_pct' => round($r['cs'] / $mp * 100, 1), 'btts_pct' => round($r['btts'] / $mp * 100, 1),
@@ -301,10 +347,8 @@ final class KeyedLeagueImporter
 
         $fixtures = [];
         foreach ($upcoming as $m) {
-            $h = self::soccerTeam((array) ($m['homeTeam'] ?? []));
-            $a = self::soccerTeam((array) ($m['awayTeam'] ?? []));
-            $when = strtotime((string) ($m['utcDate'] ?? ''));
-            if ($h === null || $a === null || $when === false || ! in_array($m['status'] ?? '', ['SCHEDULED', 'TIMED'], true)) {
+            [$h, $a, $when] = [$m['home'], $m['away'], $m['when']];
+            if ($h === null || $a === null || $when === false || $when < time()) {
                 continue;
             }
             $proj = SoccerSplitsCalculator::projectXg($statRows[$h['code']] ?? [], $statRows[$a['code']] ?? []);
@@ -329,13 +373,13 @@ final class KeyedLeagueImporter
         if ($this->db->transStatus() === false) {
             throw new RuntimeException($league . ' import failed while saving; the old data was kept');
         }
-        $this->recordRun('SOCCER_' . $league, 'footballdata', self::SOCCER_ATTRIBUTION, count($statRows));
+        $this->recordRun('SOCCER_' . $league, $provider, $attribution, count($statRows));
 
         return ['teams' => count($statRows), 'fixtures' => count($fixtures)];
     }
 
     /** @return array{code:string, name:string}|null */
-    private static function soccerTeam(array $t): ?array
+    public static function soccerTeam(array $t): ?array
     {
         $name = (string) ($t['shortName'] ?? $t['name'] ?? '');
         $code = strtoupper((string) ($t['tla'] ?? ''));
@@ -405,6 +449,17 @@ final class KeyedLeagueImporter
             throw new RuntimeException('CollegeFootballData returned ' . count($rows) . ' rated FBS teams for ' . $year . '; keeping the old data');
         }
 
+        return ['status' => 'PASS', 'season' => $year] + $this->saveCollegeFootball($rows, 'cfbd', self::CFB_ATTRIBUTION);
+    }
+
+    /**
+     * Replaces the NCAAF rows (NCAAB is untouched). Shared by every college football source.
+     *
+     * @param list<array<string,mixed>> $rows bf_sports_college_teams rows with sport NCAAF
+     * @return array{teams:int, ap_ranked:int}
+     */
+    public function saveCollegeFootball(array $rows, string $provider, string $attribution): array
+    {
         $this->db->transStart();
         $this->db->table(SportsPropsService::T_COLLEGE_TEAMS)->where('sport', 'NCAAF')->delete();
         $this->db->table(SportsPropsService::T_COLLEGE_TEAMS)->insertBatch($rows);
@@ -412,9 +467,9 @@ final class KeyedLeagueImporter
         if ($this->db->transStatus() === false) {
             throw new RuntimeException('NCAAF import failed while saving; the old data was kept');
         }
-        $this->recordRun('NCAAF', 'cfbd', self::CFB_ATTRIBUTION, count($rows));
+        $this->recordRun('NCAAF', $provider, $attribution, count($rows));
 
-        return ['status' => 'PASS', 'season' => $year, 'teams' => count($rows), 'ap_ranked' => count(array_filter(array_column($rows, 'ap_rank')))];
+        return ['teams' => count($rows), 'ap_ranked' => count(array_filter(array_column($rows, 'ap_rank')))];
     }
 
     // ---------------------------------------------------------------- helpers
