@@ -4,107 +4,109 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Investments;
 
+use App\Services\TradePnlService;
 use CodeIgniter\Test\CIUnitTestCase;
 
 /**
- * W2 Trade Tracker Data Integrity Tests:
- * Deterministic tests for gains, losses, zero-value trades, fee adjustments, and partial closures.
+ * Trade Tracker profit and loss is computed by the app, not the browser.
+ *
+ * The earlier version of this test checked a copy of the formula written
+ * inside the test, so it could not catch a bug in the app. These tests call
+ * App\Services\TradePnlService, which saveTradeData() now uses for every save.
  *
  * @internal
  */
 final class TradeTrackerPnlTest extends CIUnitTestCase
 {
-    /**
-     * Helper calculation matching tradeTracker.php math.
-     */
-    private function calculatePnl(float $shares, float $entryPrice, float $currentPrice, float $fees = 0.0): array
+    public function testGainLossAndBreakeven(): void
     {
-        $totalCost = $shares * $entryPrice;
-        $marketValue = $shares * $currentPrice;
-        $grossPnl = $marketValue - $totalCost;
-        $netPnl = $grossPnl - $fees;
-        $pnlPct = $totalCost > 0 ? ($netPnl / $totalCost) * 100.0 : 0.0;
+        $gain = TradePnlService::compute(10, 100, 125);
+        $this->assertSame(1000.0, $gain['total_trade_cost']);
+        $this->assertSame(1250.0, $gain['market_value']);
+        $this->assertSame(250.0, $gain['net_gains']);
+        $this->assertSame(25.0, $gain['percent_change']);
 
-        return [
-            'total_cost'   => round($totalCost, 4),
-            'market_value' => round($marketValue, 4),
-            'gross_pnl'    => round($grossPnl, 4),
-            'net_pnl'      => round($netPnl, 4),
-            'pnl_pct'      => round($pnlPct, 4),
-        ];
+        $loss = TradePnlService::compute(10, 100, 75);
+        $this->assertSame(-250.0, $loss['net_gains'], 'losses stay negative');
+        $this->assertSame(-25.0, $loss['percent_change']);
+
+        $flat = TradePnlService::compute(10, 100, 100);
+        $this->assertSame(0.0, $flat['net_gains']);
     }
 
-    public function testPositiveGainCalculatedCorrectly(): void
+    public function testFeesAndShortPositions(): void
     {
-        $res = $this->calculatePnl(100.0, 10.0, 12.50);
+        $this->assertSame(487.0, TradePnlService::compute(15, 100, 133.3333334, 13.0)['net_gains']);
 
-        $this->assertSame(1000.0, $res['total_cost']);
-        $this->assertSame(1250.0, $res['market_value']);
-        $this->assertSame(250.0, $res['gross_pnl']);
-        $this->assertSame(250.0, $res['net_pnl']);
-        $this->assertSame(25.0, $res['pnl_pct']);
+        $short = TradePnlService::compute(10, 100, 80, 0.0, true);
+        $this->assertSame(200.0, $short['net_gains'], 'a short gains when the price falls');
+        $this->assertSame(-200.0, TradePnlService::compute(10, 100, 120, 0.0, true)['net_gains']);
     }
 
-    public function testNegativeLossRemainsNegative(): void
+    public function testFractionalSharesRoundToCents(): void
     {
-        $res = $this->calculatePnl(100.0, 10.0, 7.50);
-
-        $this->assertSame(1000.0, $res['total_cost']);
-        $this->assertSame(750.0, $res['market_value']);
-        $this->assertSame(-250.0, $res['gross_pnl']);
-        $this->assertSame(-250.0, $res['net_pnl']);
-        $this->assertLessThan(0.0, $res['net_pnl'], 'Losses MUST remain negative and never be clamped to zero.');
-        $this->assertSame(-25.0, $res['pnl_pct']);
+        $r = TradePnlService::compute(0.3333, 152.17, 160.01);
+        $this->assertSame(50.72, $r['total_trade_cost']);
+        $this->assertSame(2.61, $r['net_gains']);
     }
 
-    public function testBreakevenTradeYieldsZeroPnl(): void
+    public function testClientSuppliedFiguresAndUserAreIgnored(): void
     {
-        $res = $this->calculatePnl(50.0, 20.0, 20.0);
+        $r = TradePnlService::normalize([
+            'symbol'            => 'AAPL',
+            'shares'            => '10',
+            'entry_price'       => '100',
+            'current_price'     => '110',
+            'total_trade_costs' => 1,
+            'total_trade_cost'  => 1,
+            'net_gains'         => 999999,
+            'percent_change'    => 5000,
+            'user_id'           => 777,
+        ], 42);
 
-        $this->assertSame(1000.0, $res['total_cost']);
-        $this->assertSame(1000.0, $res['market_value']);
-        $this->assertSame(0.0, $res['gross_pnl']);
-        $this->assertSame(0.0, $res['net_pnl']);
-        $this->assertSame(0.0, $res['pnl_pct']);
+        $this->assertTrue($r['ok']);
+        $t = $r['trade'];
+        $this->assertSame(42, $t['user_id']);
+        $this->assertSame(1000.0, $t['total_trade_cost']);
+        $this->assertSame(1000.0, $t['total_trade_costs']);
+        $this->assertSame(100.0, $t['net_gains']);
+        $this->assertArrayNotHasKey('percent_change', $t);
+        $this->assertSame('AAPL', $t['symbol']);
     }
 
-    public function testFeeAdjustmentsDeductedFromNetProfit(): void
+    public function testUpdateRecomputesFromStoredValues(): void
     {
-        // 10 contracts @ $1.50 = $1500 outlay, exits @ $2.00 = $2000 gross.
-        // Fees: $0.65/contract open + $0.65/contract close = $13.00 total fees.
-        $res = $this->calculatePnl(1000.0, 1.50, 2.00, 13.00);
+        $existing = ['id' => 5, 'user_id' => 42, 'shares' => 4, 'entry_price' => 50, 'current_price' => 50, 'position_type' => 'Long'];
+        $r        = TradePnlService::normalize(['id' => 5, 'current_price' => 60, 'net_gains' => -1], 42, $existing);
 
-        $this->assertSame(1500.0, $res['total_cost']);
-        $this->assertSame(2000.0, $res['market_value']);
-        $this->assertSame(500.0, $res['gross_pnl']);
-        $this->assertSame(487.0, $res['net_pnl']);
-        $this->assertEqualsWithDelta(32.4667, $res['pnl_pct'], 0.001);
+        $this->assertTrue($r['ok']);
+        $this->assertSame(200.0, $r['trade']['total_trade_cost']);
+        $this->assertSame(40.0, $r['trade']['net_gains']);
     }
 
-    public function testPartialClosureBasisAccounting(): void
+    public function testRejectsBadInput(): void
     {
-        $initialShares = 200.0;
-        $entryPrice = 50.00; // $10,000 total cost
-        $closedShares = 100.0;
-        $exitPrice = 65.00; // $6,500 proceeds
-
-        $closedBasis = $closedShares * $entryPrice; // $5,000
-        $realizedGain = ($exitPrice * $closedShares) - $closedBasis; // $1,500
-
-        $remainingShares = $initialShares - $closedShares; // 100
-        $remainingBasis = $remainingShares * $entryPrice; // $5,000
-        $currentPrice = 60.00;
-        $unrealizedGain = ($currentPrice * $remainingShares) - $remainingBasis; // $1,000
-
-        $this->assertSame(1500.0, $realizedGain);
-        $this->assertSame(1000.0, $unrealizedGain);
-        $this->assertSame(2500.0, $realizedGain + $unrealizedGain);
+        $this->assertFalse(TradePnlService::normalize(['entry_price' => 10], 1)['ok'], 'missing shares');
+        $this->assertFalse(TradePnlService::normalize(['shares' => 'ten', 'entry_price' => 10], 1)['ok'], 'non-numeric');
+        $this->assertFalse(TradePnlService::normalize(['shares' => 0, 'entry_price' => 10], 1)['ok'], 'zero shares');
+        $this->assertFalse(TradePnlService::normalize(['shares' => 1, 'entry_price' => 10, 'current_price' => -1], 1)['ok'], 'negative price');
+        $this->assertFalse(TradePnlService::normalize(['shares' => 'INF', 'entry_price' => 10], 1)['ok'], 'infinite');
     }
 
-    public function testViewSourceDoesNotClampNegativeGains(): void
+    public function testMissingCurrentPriceFallsBackToEntry(): void
     {
-        $viewContent = file_get_contents(APPPATH . 'Modules/User/Views/Investments/tradeTracker.php');
-        $this->assertStringNotContainsString('Math.max(0, (shares * currentPrice)', $viewContent, 'View must not clamp net_gains to Math.max(0, ...)');
-        $this->assertStringNotContainsString('/index.php/Trade-Tracker', $viewContent, 'View must not contain legacy /index.php/ URL references');
+        $r = TradePnlService::normalize(['shares' => 2, 'entry_price' => 10], 1);
+        $this->assertTrue($r['ok']);
+        $this->assertSame(0.0, $r['trade']['net_gains']);
+    }
+
+    public function testSaveTradeDataUsesTheServiceOnBothPaths(): void
+    {
+        $src  = (string) file_get_contents(APPPATH . 'Modules/User/Controllers/InvestmentsController.php');
+        $body = substr($src, (int) strpos($src, 'function saveTradeData'));
+        $body = substr($body, 0, (int) strpos($body, 'function importTradesCsv'));
+
+        $this->assertSame(2, substr_count($body, 'TradePnlService::normalize('), 'insert and update both recompute');
+        $this->assertLessThan(strpos($body, '->updateTrade('), strpos($body, 'TradePnlService::normalize('));
     }
 }
