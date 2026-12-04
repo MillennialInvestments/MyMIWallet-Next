@@ -12,11 +12,15 @@
 $teams ??= [];
 $fixtures ??= [];
 $activeLeague ??= 'EPL';
+// Live feed has goals, not xG: label columns honestly.
+$goalsOnly ??= false;
+$xgLabel = $goalsOnly ? 'Goals' : 'xG';
 ?>
 <?= view('App\\Modules\\Sports\\Views\\nfl\\_responsive') ?>
 <section class="container-fluid py-4" id="sports-soccer-index">
     <?= view('App\\Modules\\Sports\\Views\\_header', [
         'activeTab'    => 'soccer',
+        'feed'         => 'SOCCER_' . $activeLeague,
         'pageTitle'    => 'Soccer Analytics & Poisson Expected Goals (xG) Engine',
         'pageSubtitle' => 'Quantitative offensive/defensive ratings, 1X2 match probabilities, Both Teams to Score (BTTS), and Over 2.5 goal modeling.',
     ]) ?>
@@ -43,7 +47,7 @@ $activeLeague ??= 'EPL';
                     <tr>
                         <th>Fixture</th>
                         <th>Kickoff</th>
-                        <th class="text-center">Projected xG</th>
+                        <th class="text-center">Projected <?= $xgLabel ?></th>
                         <th class="text-center">Home Win (1)</th>
                         <th class="text-center">Draw (X)</th>
                         <th class="text-center">Away Win (2)</th>
@@ -120,8 +124,8 @@ $activeLeague ??= 'EPL';
                         <thead class="table-light small text-uppercase text-muted">
                             <tr>
                                 <th>Team</th>
-                                <th class="text-end">xG For/G</th>
-                                <th class="text-end">xG Against/G</th>
+                                <th class="text-end"><?= $xgLabel ?> For/G</th>
+                                <th class="text-end"><?= $xgLabel ?> Against/G</th>
                                 <th class="text-end">Clean Sheet %</th>
                                 <th class="text-end">BTTS %</th>
                                 <th class="text-end">Possession %</th>
@@ -140,7 +144,7 @@ $activeLeague ??= 'EPL';
                                         <?= number_format((float) $t['clean_sheet_pct'], 1) ?>%
                                     </td>
                                     <td class="text-end font-monospace"><?= number_format((float) $t['btts_pct'], 1) ?>%</td>
-                                    <td class="text-end font-monospace"><?= number_format((float) $t['possession_pct'], 1) ?>%</td>
+                                    <td class="text-end font-monospace"><?= (float) $t['possession_pct'] > 0 ? number_format((float) $t['possession_pct'], 1) . '%' : '—' ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
@@ -183,7 +187,7 @@ $activeLeague ??= 'EPL';
 
                     <div class="p-3 bg-light rounded border mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="small text-muted">Projected xG:</span>
+                            <span class="small text-muted">Projected <?= $xgLabel ?>:</span>
                             <span class="font-monospace fw-bold text-primary" id="sim-res-xg">2.15 - 1.05</span>
                         </div>
                         <div class="d-flex justify-content-between align-items-center mb-2">

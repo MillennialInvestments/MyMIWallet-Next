@@ -131,3 +131,15 @@ Paper trades settle when the source market resolves (won pays 1 credit per share
 Feeds that still need an owner decision (each needs an account and key): NBA (balldontlie.io), soccer (football-data.org), college football (collegefootballdata.com).
 
 Migration: `2026-12-04-000100_AddPredictionMarketSourceFields` (additive: source_url, resolved_outcome, synced_at).
+
+## Keyed league feeds (NBA, soccer, college football), December 2026
+
+`sports:leagues` (daily timer `mymi-sports-leagues`) also imports three keyed feeds when their key is in `shared/.env`. Without a key, that feed is reported as SKIPPED and the tab keeps its demo banner.
+
+| Tab | Source | `.env` key | Notes |
+| --- | --- | --- | --- |
+| NBA | balldontlie.io | `BALLDONTLIE_API_KEY` | Player box scores from the last 30 days, and defense ranks from what opponents scored. Game stats need balldontlie's paid plan; the free plan fails with a clear reason and keeps the old data. |
+| Soccer | football-data.org | `FOOTBALL_DATA_API_KEY` | Premier League and Champions League: team form from finished matches, fixtures for the next 14 days. No xG on this feed, so the page labels the columns "Goals". |
+| College | CollegeFootballData.com | `CFBD_API_KEY` | FBS SP+ ratings and the latest AP rank. College basketball stays demo. |
+
+Each run is recorded in `bf_sports_feed_runs` (migration `2026-12-04-000300_CreateSportsFeedRunsTable`), which decides whether a tab shows its source line or the demo banner. Run one by hand with `php spark sports:leagues --league=nba|soccer|college`.

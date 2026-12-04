@@ -41,15 +41,15 @@ $disclaimer = \App\Modules\Sports\Libraries\SportsPropsService::DISCLAIMER;
 
     <?php
     // Which league pages run on real feeds and which still show demo data.
-    $league = ['nba' => 'NBA', 'mlb' => 'MLB', 'nhl' => 'NHL', 'soccer' => 'SOCCER', 'college' => 'COLLEGE'][$activeTab] ?? null;
+    // $feed (optional) narrows it: SOCCER_EPL / SOCCER_UCL, NCAAF / NCAAB.
+    $league = ['nba' => 'NBA', 'mlb' => 'MLB', 'nhl' => 'NHL', 'soccer' => 'SOCCER_EPL', 'college' => 'NCAAF'][$activeTab] ?? null;
     if ($league !== null):
-        $src = in_array($league, ['MLB', 'NHL'], true)
-            ? (new \App\Modules\Sports\Libraries\SportsPropsService(db_connect()))->leagueSource($league)
-            : ['is_demo' => true, 'attribution' => ''];
+        $league = isset($feed) && is_string($feed) && $feed !== '' ? strtoupper($feed) : $league;
+        $src = (new \App\Modules\Sports\Libraries\SportsPropsService(db_connect()))->leagueSource($league);
     ?>
         <?php if ($src['is_demo']): ?>
             <div class="alert alert-light border sports-demo-banner py-2 px-3 small mb-3" role="note" id="sports-demo-banner">
-                <strong>Demo data.</strong> The players and numbers on this page are examples, not real stats<?= in_array($league, ['MLB', 'NHL'], true) ? ', until the first daily pull from the league feed finishes' : ', until a live feed for this league is approved' ?>. Don't use them for real decisions.
+                <strong>Demo data.</strong> The players and numbers on this page are examples, not real stats<?= $league === 'NCAAB' ? ' (no college basketball feed is connected yet)' : ', until the first daily pull from the live feed finishes' ?>. Don't use them for real decisions.
             </div>
         <?php else: ?>
             <p class="small text-muted mb-2" id="sports-source-line"><?= esc($src['attribution']) ?>. Updated every morning.</p>

@@ -1,5 +1,5 @@
 [Unit]
-Description=MyMI Wallet: import real NHL and MLB game logs from the leagues' free public APIs
+Description=MyMI Wallet: import real NHL, MLB, NBA, soccer and college football data (keyed feeds skip without their key)
 After=mysql.service network-online.target
 Wants=network-online.target
 

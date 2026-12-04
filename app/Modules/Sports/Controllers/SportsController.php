@@ -363,11 +363,12 @@ class SportsController extends UserController
             $pos = 'ALL';
         }
 
-        $players = $ready ? $svc->listNbaPlayers(2025, $pos === 'ALL' ? null : $pos) : [];
+        $nbaSeason = $ready ? $svc->leagueSeason('NBA', 2025) : 2025;
+        $players = $ready ? $svc->listNbaPlayers($nbaSeason, $pos === 'ALL' ? null : $pos) : [];
         $picks = [];
         if ($ready && $players !== []) {
             foreach (array_slice($players, 0, 3) as $p) {
-                $report = $svc->nbaPlayerReport((int) $p['id'], 2025, 'WAS');
+                $report = $svc->nbaPlayerReport((int) $p['id'], $nbaSeason, 'WAS');
                 if ($report !== null && ! empty($report['evaluation']['goldilocks'])) {
                     $topPick = $report['evaluation']['goldilocks'][0];
                     $topPick['player_name'] = $p['full_name'];
@@ -400,12 +401,13 @@ class SportsController extends UserController
         $opponent = $this->opponentParam();
         $userId = $this->activeUserId();
         $quantWeights = $userId > 0 ? $this->betTracker()->getUserSettings($userId) : null;
-        $report = $svc->nbaPlayerReport($playerId, 2025, $opponent, [], $quantWeights);
+        $nbaSeason = $svc->leagueSeason('NBA', 2025);
+        $report = $svc->nbaPlayerReport($playerId, $nbaSeason, $opponent, [], $quantWeights);
         if ($report === null) {
             return redirect()->to(site_url('MyMISports/NBA'));
         }
 
-        $teams = $svc->nbaTeams(2025);
+        $teams = $svc->nbaTeams($nbaSeason);
 
         return $this->renderTheme('App\Modules\Sports\Views\nba\player', [
             'pageTitle'        => $report['player']['full_name'] . ' | NBA Prop Splits',
@@ -597,6 +599,7 @@ class SportsController extends UserController
         return $this->renderTheme('App\Modules\Sports\Views\soccer\index', [
             'pageTitle'    => 'Soccer Analytics & Poisson Expected Goals (xG) Engine',
             'activeLeague' => $league,
+            'goalsOnly'    => $ready && ! $svc->leagueSource('SOCCER_' . $league)['is_demo'],
             'tablesReady'  => $ready,
             'teams'        => $teams,
             'fixtures'     => $fixtures,

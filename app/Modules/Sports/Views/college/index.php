@@ -15,6 +15,7 @@ $activeSport ??= 'NCAAF';
 <section class="container-fluid py-4" id="sports-college-index">
     <?= view('App\\Modules\\Sports\\Views\\_header', [
         'activeTab'    => 'college',
+        'feed'         => $activeSport,
         'pageTitle'    => 'College Sports (NCAAF & NCAAB) Matchup & Spread Intelligence',
         'pageSubtitle' => 'Quantitative net efficiency ratings, home-field/home-court advantage modeling, and tempo-adjusted point spreads.',
     ]) ?>

@@ -252,13 +252,13 @@ final class LeagueStatsImporter
 
     /**
      * Swaps a league's rows from this provider for the new set, in one transaction,
-     * and drops the league's sample players.
+     * and drops the league's sample players. Also used by KeyedLeagueImporter.
      *
      * @param array<int,array{0:string,1:string,2:string,3:bool}> $players
      * @param array<int,list<array<string,mixed>>> $logs
      * @return array{players:int, logs:int, removed_sample:int}
      */
-    private function replaceLeague(string $sport, string $provider, array $players, array $logs, callable $tableFor): array
+    public function replaceLeague(string $sport, string $provider, array $players, array $logs, callable $tableFor): array
     {
         $players = array_filter($players, static fn ($p, $id) => ($logs[$id] ?? []) !== [] && $p[0] !== '', ARRAY_FILTER_USE_BOTH);
         if (count($players) < 10) {
@@ -277,7 +277,7 @@ final class LeagueStatsImporter
                 foreach ($logTables as $t) {
                     $this->db->table($t)->whereIn('player_id', $old)->delete();
                 }
-                foreach ([SportsPropsService::T_MLB_PITCHER_LOGS, SportsPropsService::T_MLB_BATTER_LOGS, SportsPropsService::T_NHL_SKATER_LOGS, SportsPropsService::T_NHL_GOALIE_LOGS] as $t) {
+                foreach ([SportsPropsService::T_MLB_PITCHER_LOGS, SportsPropsService::T_MLB_BATTER_LOGS, SportsPropsService::T_NHL_SKATER_LOGS, SportsPropsService::T_NHL_GOALIE_LOGS, SportsPropsService::T_NBA_LOGS] as $t) {
                     if (! in_array($t, $logTables, true) && $this->db->tableExists($t, false)) {
                         $this->db->table($t)->whereIn('player_id', $old)->delete();
                     }
