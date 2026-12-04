@@ -320,6 +320,7 @@ $routes->get('Privacy-Policy', 'Home::privacyPolicy');
 $routes->get('alerts', static fn() => redirect()->to(site_url('Alerts'), 301));
 $routes->get('investments', static fn() => redirect()->to(site_url('Investments'), 301));
 $routes->get('pricing', static fn() => redirect()->to(site_url('Memberships'), 301));
+$routes->get('Memberships/Customize', static fn() => redirect()->to(site_url('Memberships'), 301));
 $routes->get('Pricing', static fn() => redirect()->to(site_url('Memberships'), 301));
 $routes->get('security', static fn() => redirect()->to(site_url('How-It-Works/security'), 301));
 $routes->get('roadmap', static fn() => redirect()->to(site_url('Blog/News-And-Updates/The-Roadmap-To-The-Future-Of-Finance'), 301));
@@ -1262,7 +1263,6 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
     });
 
     $routes->group('Solana', function($routes) {
-        $routes->get('getMarketPrice/(:segment)', 'SolanaAPIController::get/$1');
         $routes->get('getCoinAmount/(:segment)', 'SolanaAPIController::getCoinAmount/$1');
         $routes->get('getMarketPrice', 'SolanaAPIController::getMarketPrice');
         $routes->get('getTokenPrice/(:segment)', 'SolanaAPIController::getTokenPrice/$1');
@@ -2090,10 +2090,9 @@ $routes->get('Real-Estate/(:num)', '\App\Modules\User\Controllers\ProjectsContro
 $routes->get('real-estate/(:num)', '\App\Modules\User\Controllers\ProjectsController::realEstateDetail/$1');
 
 // Blog:
-$routes->group('Announcements', ['namespace' => '\App\Modules\Blog\Controllers'], function($routes) {
-    $routes->get('/', 'AnnouncementsController::index');
-    // Define other routes for 'blog' module
-});
+// The dashboard sidebar links to /Announcements; there is no announcements
+// controller, so send people to the blog (2026-12-04 completeness audit).
+$routes->get('Announcements', static fn() => redirect()->to(site_url('Blog'), 301));
 
 
 // Legacy route compatibility aliases for logged errors
@@ -2261,7 +2260,7 @@ $routes->group('Wallets', ['namespace' => '\App\Modules\User\Controllers', 'filt
     $routes->match(['GET', 'POST'], 'Purchase', 'WalletsController::purchase');
     $routes->match(['GET', 'POST'], 'Purchase-Manager', 'WalletsController::purchaseManager');
     $routes->match(['GET', 'POST'], 'Purchase/(:segment)', 'WalletsController::purchase');
-    $routes->match(['GET', 'POST'], 'Purchase/Memberships/Customize', 'WalletsController::customizeMembership');
+    $routes->get('Purchase/Memberships/Customize', static fn() => redirect()->to(site_url('Memberships'), 301));
     $routes->match(['GET', 'POST'], 'Purchase/Memberships/Success', 'WalletsController::purchaseMembershipSuccess');
     $routes->match(['GET', 'POST'], 'Purchase/Memberships/(:segment)', 'WalletsController::purchase');
     $routes->match(['GET', 'POST'], 'Purchase/Memberships/(:segment)/(:segment)', 'WalletsController::purchase');

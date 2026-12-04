@@ -30,9 +30,7 @@ App\Modules\APIs\Controllers\PredictionsAPIController::portfolio
 App\Modules\APIs\Controllers\PredictionsAPIController::settlements
 App\Modules\APIs\Controllers\PredictionsAPIController::view
 App\Modules\APIs\Controllers\SmtpTestController::probe
-App\Modules\APIs\Controllers\SolanaAPIController::get
 App\Modules\APIs\Controllers\WalletsAPIController::addUserGoldTasks
-App\Modules\Blog\Controllers\AnnouncementsController::index
 App\Modules\Exchange\Controllers\SolanaController::verifyWalletOwnership
 App\Modules\Management\Controllers\EmailAdminController::autoScheduleDrafts
 App\Modules\Management\Controllers\EmailAdminController::updateCampaign
@@ -64,7 +62,6 @@ App\Modules\User\Controllers\WalletsController::addWithdrawFetch
 App\Modules\User\Controllers\WalletsController::attachAccount
 App\Modules\User\Controllers\WalletsController::coinSwap
 App\Modules\User\Controllers\WalletsController::createBankeAccount
-App\Modules\User\Controllers\WalletsController::customizeMembership
 App\Modules\User\Controllers\WalletsController::featureManager
 App\Modules\User\Controllers\WalletsController::linkAccount
 App\Modules\User\Controllers\WalletsController::linkAccountSuccess
