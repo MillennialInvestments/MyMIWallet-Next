@@ -1,0 +1,13 @@
+[Unit]
+Description=MyMI Wallet: email members whose paid membership ends in 3 days
+After=mysql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/apps/TBI/www/mymiwallet/current
+ExecStart=/usr/bin/php spark memberships:expiry-reminders --days=3 --send
+Nice=10
+TimeoutStartSec=10min

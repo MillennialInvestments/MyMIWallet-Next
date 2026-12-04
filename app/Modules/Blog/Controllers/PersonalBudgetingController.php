@@ -98,21 +98,21 @@ class PersonalBudgetingController extends UserController
     {
         $this->data['pageTitle']                        = 'MyMI Blog | MyMI Wallet | The Future of Finance';
         $this->commonData(); // Ensure this is correctly populating $this->data
-        $this->renderTheme('App\Modules\Blog\Views\index', $this->data);
+        return $this->renderTheme('App\Modules\Blog\Views\index', $this->data);
     }
 
     public function TheImportanceOfPersonalFinancialBudgeting()
     {
         $this->data['pageTitle']                        = 'The Importance of Personal Budgeting | MyMI Wallet';
         $this->commonData(); // Ensure this is correctly populating $this->data
-        $this->renderTheme('App\Modules\Blog\Views\PersonalBudgeting\Importance_Of_Personal_Financial_Budgeting', $this->data);
+        return $this->renderTheme('App\Modules\Blog\Views\PersonalBudgeting\Importance_Of_Personal_Financial_Budgeting', $this->data);
     }
 
     public function TheRoadmapToTheFutureOfFinance()
     {
         $this->data['pageTitle']                        = 'The Roadmap To The Future Of Finance | MyMI Wallet';
         $this->commonData(); // Ensure this is correctly populating $this->data
-        $this->renderTheme('App\Modules\Blog\Views\NewsAndUpdates\The_Roadmap_To_The_Future_Of_Finance', $this->data);
+        return $this->renderTheme('App\Modules\Blog\Views\NewsAndUpdates\The_Roadmap_To_The_Future_Of_Finance', $this->data);
     }
 
     // Additional methods...
@@ -142,7 +142,7 @@ class PersonalBudgetingController extends UserController
         $data                                           = array_merge($viewFileData, $siteSettings, [
             // 'addValueHere' => $addValueHere,
         ]);
-        return $this->render('themes/default/layouts/index', $data);
+        return view('themes/public/layouts/index', $data);
     }
 
     private function getViewFileData($uri)

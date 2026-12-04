@@ -1,0 +1,165 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Regression;
+
+use App\Controllers\BaseController;
+use CodeIgniter\Test\CIUnitTestCase;
+use CodeIgniter\Test\FeatureTestTrait;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use ReflectionMethod;
+
+/**
+ * Public Blog and Features pages must return a real page.
+ *
+ * Found in the 2026-12-04 completeness audit:
+ * - handlers that built the page but never returned it (blank 200),
+ * - views requested as "Modules\..." (no such namespace: 500, and the
+ *   "BOOT FAILURE: Invalid file" entries in the live log),
+ * - a wrapper layout "themes/default/layouts/index" that does not exist,
+ * - three Blog/Investing article routes with no handler,
+ * - /Features rendering a "replace this stub" placeholder.
+ *
+ * The test database has no app schema, so these checks prove the wiring
+ * (returned output, resolvable view names, routes, redirects) without
+ * rendering pages that read analytics tables.
+ *
+ * @internal
+ */
+final class PublicContentPagesRenderTest extends CIUnitTestCase
+{
+    use FeatureTestTrait;
+
+    /** Controllers whose literal view names must all resolve. */
+    private const CONTROLLERS = [
+        'app/Modules/Advertise/Controllers/FeaturesController.php',
+        'app/Modules/Blog/Controllers/EarningsController.php',
+        'app/Modules/Blog/Controllers/HowItWorks.php',
+        'app/Modules/Blog/Controllers/InvestingController.php',
+        'app/Modules/Blog/Controllers/IRSController.php',
+        'app/Modules/Blog/Controllers/NewsAndUpdates.php',
+        'app/Modules/Blog/Controllers/PersonalBudgetingController.php',
+        'app/Modules/Blog/Controllers/UpdatesController.php',
+    ];
+
+    /** Views these controllers name that were already missing; shrink only. */
+    private const KNOWN_MISSING = [
+        'App\Modules\Advertise\Views\Features\Brokerage_Integrations', // route now redirects
+        'App\Modules\Advertise\Views\Features\MyMI_Gold',              // route served by HowItWorks
+        'App\Modules\Blog\Views\NewsAndUpdates\index',                 // route served by UpdatesController
+        'App\Modules\Blog\Views\IRS\index',                     // Blog/IRS is served by InvestingController::index
+    ];
+
+    public function testNoControllerDropsItsRenderedPage(): void
+    {
+        $offenders = [];
+        foreach ($this->phpFiles(['app/Controllers', 'app/Modules']) as $file) {
+            if (! str_contains($file, '/Controllers/')) {
+                continue;
+            }
+            foreach (file($file) as $i => $line) {
+                if (preg_match('/^\s*\$this->renderTheme\(/', $line)) {
+                    $offenders[] = $this->rel($file) . ':' . ($i + 1);
+                }
+            }
+        }
+
+        $this->assertSame([], $offenders, 'renderTheme() returns the page; a bare call sends a blank response');
+    }
+
+    public function testNoViewUsesTheMissingModulesNamespaceOrDefaultTheme(): void
+    {
+        $offenders = [];
+        foreach ($this->phpFiles(['app/Controllers', 'app/Modules', 'app/Libraries', 'app/Services']) as $file) {
+            foreach (file($file) as $i => $line) {
+                if (preg_match("/\\bview\\(\\s*'Modules\\\\/", $line) || str_contains($line, "'themes/default/layouts/index'")) {
+                    $offenders[] = $this->rel($file) . ':' . ($i + 1);
+                }
+            }
+        }
+
+        $this->assertSame([], $offenders);
+    }
+
+    public function testEveryLiteralViewInPublicContentControllersResolves(): void
+    {
+        $controller = (new \ReflectionClass(new class () extends BaseController {}))->newInstanceWithoutConstructor();
+        $resolve    = new ReflectionMethod(BaseController::class, 'resolveView');
+        $resolve->setAccessible(true);
+
+        $missing = [];
+        foreach (self::CONTROLLERS as $rel) {
+            $source = (string) file_get_contents(ROOTPATH . $rel);
+            preg_match_all("/(?:\\bview|renderTheme)\\(\\s*'([^'\$]+)'\\s*[,)]/", $source, $m);
+            foreach (array_unique($m[1]) as $raw) {
+                $name = str_replace('\\\\', '\\', $raw);
+                if (in_array($name, self::KNOWN_MISSING, true)) {
+                    continue;
+                }
+                if ($resolve->invoke($controller, $name) === null) {
+                    $missing[] = $rel . ': ' . $name;
+                }
+            }
+        }
+
+        $this->assertSame([], $missing);
+        foreach (self::KNOWN_MISSING as $name) {
+            $this->assertNull($resolve->invoke($controller, $name), $name . ' now exists: remove it from KNOWN_MISSING');
+        }
+    }
+
+    public function testInvestingArticleRoutesHaveHandlersAndViews(): void
+    {
+        $routes = service('routes');
+        $routes->loadRoutes();
+        $get = $routes->getRoutes('GET');
+
+        foreach ([
+            'TheBeginnersGuideToOptionTrading'              => 'The_Beginners_Guide_To_Option_Trading',
+            'TheFundamentalsOfInvesting'                    => 'The_Fundamentals_Of_Investing',
+            'TipsForEffectiveInvestmentPortfolioManagement' => 'Tips_For_Effective_Investment_Portfolio_Management',
+        ] as $method => $view) {
+            $this->assertTrue(method_exists(\App\Modules\Blog\Controllers\InvestingController::class, $method), $method);
+            $this->assertFileExists(APPPATH . 'Modules/Blog/Views/Investing/' . $view . '.php');
+            $handlers = array_filter($get, static fn ($h) => is_string($h) && str_ends_with($h, 'InvestingController::' . $method));
+            $this->assertNotSame([], $handlers, $method . ' is not routed');
+        }
+    }
+
+    public function testFeaturesStubUrlsRedirectToTheFeaturesPage(): void
+    {
+        foreach (['Features', 'Features/Brokerage-Integrations', 'Features/Brokerage-Integration'] as $path) {
+            $result = $this->get($path);
+            $result->assertStatus(301);
+            $this->assertStringEndsWith('How-It-Works/features-and-plans', $result->response()->getHeaderLine('Location'), $path);
+        }
+    }
+
+    /**
+     * @param list<string> $dirs
+     * @return list<string>
+     */
+    private function phpFiles(array $dirs): array
+    {
+        $out = [];
+        foreach ($dirs as $dir) {
+            $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(ROOTPATH . $dir, RecursiveDirectoryIterator::SKIP_DOTS));
+            foreach ($it as $f) {
+                $path = $f->getPathname();
+                if (str_ends_with($path, '.php') && ! str_contains($path, '/Views/') && ! str_contains($path, '/Deprecated/')) {
+                    $out[] = $path;
+                }
+            }
+        }
+        sort($out);
+
+        return $out;
+    }
+
+    private function rel(string $path): string
+    {
+        return substr($path, strlen(ROOTPATH));
+    }
+}

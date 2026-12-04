@@ -112,7 +112,7 @@ class EarningsController extends UserController
     {
         $this->data['pageTitle']                    = 'How It Works | MyMI Wallet | The Future of Finance';
         $this->commonData(); // Ensure this is correctly populating $this->data
-        $this->renderTheme('App\Modules\Blog\Views\Earnings\2024\10\Emails\21', $this->data);
+        return $this->renderTheme('App\Modules\Blog\Views\Earnings\2024\10\Emails\21', $this->data);
     }
 
     public function fetchMarketData($symbol)
@@ -328,14 +328,14 @@ class EarningsController extends UserController
         $this->data['sectors'] = $sectors; // Pass the sectors to the view
     
         $this->commonData();
-        $this->renderTheme('App\Modules\Blog\Views\Earnings\\' . $formattedDate, $this->data); // Ensure slashes are correct
+        return $this->renderTheme('App\Modules\Blog\Views\Earnings\\' . $formattedDate, $this->data); // Ensure slashes are correct
     }    
     
     public function RegisteringAnAccount()
     {
         $this->data['pageTitle']                    = 'Registering An Account | How It Works | MyMI Wallet';
         $this->commonData(); // Ensure this is correctly populating $this->data
-        $this->renderTheme('App\Modules\Blog\Views\HowItWorks\Registering_An_Account', $this->data);
+        return $this->renderTheme('App\Modules\Blog\Views\HowItWorks\Registering_An_Account', $this->data);
     }
 
     public function MyMIGold() {
@@ -352,7 +352,7 @@ class EarningsController extends UserController
         $data = array_merge($this->getViewFileData($uri), $viewFileData);
     
         // Pass the structured data array to the view
-        $content = view('Modules\Blog\Views\HowItWorks\MyMI_Gold', $data);        
+        $content = view('App\Modules\Blog\Views\HowItWorks\MyMI_Gold', $data);
         return $this->renderPage('Home', 'Automated', $content);
     }
 
@@ -370,7 +370,7 @@ class EarningsController extends UserController
         $data = array_merge($this->getViewFileData($uri), $viewFileData);
     
         // Pass the structured data array to the view
-        $content = view('Modules\Blog\Views\HowItWorks\Purchase_MyMI_Gold', $data);
+        $content = view('App\Modules\Blog\Views\HowItWorks\Purchase_MyMI_Gold', $data);
         return $this->renderPage('Home', 'Automated', $content);
     }
 
@@ -378,21 +378,21 @@ class EarningsController extends UserController
     {
         $this->data['pageTitle']                    = 'Personal Budgeting | How It Works | MyMI Wallet';
         $this->commonData(); // Ensure this is correctly populating $this->data
-        $this->renderTheme('App\Modules\Blog\Views\HowItWorks\Personal_Budgeting', $this->data);
+        return $this->renderTheme('App\Modules\Blog\Views\HowItWorks\Personal_Budgeting', $this->data);
     }
 
     public function InvestmentPortfolioManagement()
     {
         $this->data['pageTitle'] = 'Investment Portfolio Management | How It Works | MyMI Wallet';
         $this->commonData(); // Ensure this is correctly populating $this->data
-        $this->renderTheme('App\Modules\Blog\Views\HowItWorks\Investment_Portfolio_Management', $this->data);
+        return $this->renderTheme('App\Modules\Blog\Views\HowItWorks\Investment_Portfolio_Management', $this->data);
     }    
 
     public function DailyFinancialNews()
     {
         $this->data['pageTitle'] = 'Daily Financial News | How It Works | MyMI Wallet';
         $this->commonData(); // Ensure this is correctly populating $this->data
-        $this->renderTheme('App\Modules\Blog\Views\HowItWorks\Daily_Financial_News', $this->data);
+        return $this->renderTheme('App\Modules\Blog\Views\HowItWorks\Daily_Financial_News', $this->data);
     }    
 
     // Additional methods...
@@ -422,7 +422,7 @@ class EarningsController extends UserController
         $data = array_merge($viewFileData, $siteSettings, [
             // 'addValueHere' => $addValueHere,
         ]);
-        return $this->render('themes/default/layouts/index', $data);
+        return view('themes/public/layouts/index', $data);
     }
 
     private function getViewFileData($uri)

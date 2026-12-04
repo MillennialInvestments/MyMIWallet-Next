@@ -31,9 +31,6 @@ App\Modules\APIs\Controllers\PredictionsAPIController::settlements
 App\Modules\APIs\Controllers\PredictionsAPIController::view
 App\Modules\APIs\Controllers\SmtpTestController::probe
 App\Modules\APIs\Controllers\WalletsAPIController::addUserGoldTasks
-App\Modules\Blog\Controllers\InvestingController::TheBeginnersGuideToOptionTrading
-App\Modules\Blog\Controllers\InvestingController::TheFundamentalsOfInvesting
-App\Modules\Blog\Controllers\InvestingController::TipsForEffectiveInvestmentPortfolioManagement
 App\Modules\Exchange\Controllers\SolanaController::verifyWalletOwnership
 App\Modules\Management\Controllers\EmailAdminController::autoScheduleDrafts
 App\Modules\Management\Controllers\EmailAdminController::updateCampaign

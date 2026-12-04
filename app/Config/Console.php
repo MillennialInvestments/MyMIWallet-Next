@@ -46,6 +46,7 @@ class Console extends BaseConfig
         \App\Commands\AIOps\ManualRun::class,
         \App\Commands\AIOps\MissingViewScan::class,
         \App\Commands\AIOps\N8n\Logs::class,
+        \App\Commands\AIOps\Pages\PageCrawl::class,
         \App\Commands\AIOps\N8n\Restart::class,
         \App\Commands\AIOps\N8n\Start::class,
         \App\Commands\AIOps\N8n\Stop::class,

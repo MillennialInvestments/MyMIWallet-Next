@@ -568,6 +568,14 @@ echo view($detailView, $accountInformation);
                     </p>
                 </div>
 
+                <?php if ($walletID > 0): ?>
+                    <div class="nk-block-head-content">
+                        <a class="btn btn-sm btn-outline-primary" href="<?= esc(site_url('Wallets/Statement/' . $walletID), 'attr') ?>">
+                            <em class="icon ni ni-file-text"></em><span>Monthly statement</span>
+                        </a>
+                    </div>
+                <?php endif; ?>
+
                 <?php if ($transactionWalletId > 0 && in_array($pageAccountType, ['Banking', 'Credit'], true)): ?>
                     <div class="nk-block-head-content">
                         <button type="button"

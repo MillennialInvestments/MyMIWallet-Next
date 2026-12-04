@@ -2273,7 +2273,10 @@ $routes->group('Wallets', ['namespace' => '\App\Modules\User\Controllers', 'filt
     // $routes->match(['GET', 'POST'], 'Purchase/Complete/MyMI-Gold/(:segment)', 'WalletsController::purchaseMyMIGold');
     // $routes->match(['GET', 'POST'], 'Purchase/MyMI-Gold/Complete/(:segment)', 'WalletsController::purchaseComplete/$1');
     $routes->match(['GET', 'POST'], 'Purchase/MyMIGold/Security/(:segment)', 'WalletsController::securityViolation');
-    $routes->match(['GET', 'POST'], 'Transfer-Funds', 'WalletsController::transferFunds', ['as' => 'wallets.transfer-funds']);
+    // Transfers between wallets are not built (and would move money behind a switch);
+    // the old route rendered a view that does not exist.
+    $routes->get('Transfer-Funds', static fn() => redirect()->to(site_url('Wallets')), ['as' => 'wallets.transfer-funds']);
+    $routes->get('Statement/(:num)', 'WalletsController::generateStatement/$1', ['as' => 'wallets.statement']);
     $routes->match(['GET', 'POST'], 'Wallet-Generator', 'WalletsController::walletGenerator', ['as' => 'wallets.generator']);
     $routes->match(['GET', 'POST'], 'Wallet-Selection', '\\App\\Modules\\User\\Controllers\\WalletsController::walletSelection', ['as' => 'wallets.selection']);
     $routes->match(['GET', 'POST'], 'Wallet-Transactions', 'WalletsController::walletTransaction', ['as' => 'wallets.transactions']);
@@ -2328,9 +2331,11 @@ $routes->group('api', ['namespace' => '\App\Modules\APIs\Controllers', 'filter' 
 
 // Features:
 $routes->group('Features', ['namespace' => '\App\Modules\Advertise\Controllers'], function($routes) {
-    $routes->get('/', 'FeaturesController::index');
-    $routes->get('Brokerage-Integrations', 'FeaturesController::BrokerageIntegrations');
-    $routes->get('Brokerage-Integration', 'FeaturesController::BrokerageIntegrations');
+    // The Advertise Features views were a "replace this stub" placeholder and two
+    // missing files, so these URLs send visitors to the real features page.
+    $routes->get('/', static fn() => redirect()->to(site_url('How-It-Works/features-and-plans'), 301));
+    $routes->get('Brokerage-Integrations', static fn() => redirect()->to(site_url('How-It-Works/features-and-plans'), 301));
+    $routes->get('Brokerage-Integration', static fn() => redirect()->to(site_url('How-It-Works/features-and-plans'), 301));
     $routes->get('MyMI-Gold', '\\App\\Modules\\Blog\\Controllers\\HowItWorks::MyMIGold');
     // Define other routes for 'blog' module
 });

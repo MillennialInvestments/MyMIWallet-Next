@@ -1,0 +1,13 @@
+[Unit]
+Description=MyMI Wallet: check open trade alerts against current prices (status updates only, sends nothing)
+After=mysql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/apps/TBI/www/mymiwallet/current
+ExecStart=/usr/bin/php spark alerts:evaluate --limit=200
+Nice=10
+TimeoutStartSec=5min
