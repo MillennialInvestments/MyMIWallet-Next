@@ -41,6 +41,8 @@ class EarningsController extends UserController
         $this->request                                  = Services::request(); 
         $this->uri                                      = $this->request->getUri(); 
 //         $this->MyMIAnalytics                            = new MyMIAnalytics(); // replaced by BaseController getter
+        // No BaseController getter exists for this name, and the declared
+        // property hides __get(), so it must be set here (getCoinValue() on null).
         $this->MyMIGoldModel                            = new MyMIGoldModel();
         $this->pageSEOModel                             = new PageSEOModel();
         $this->subscribeModel                           = new SubscribeModel();
@@ -339,12 +341,12 @@ class EarningsController extends UserController
     }
 
     public function MyMIGold() {
-        $goldModel = $this->MyMIGoldModel ??= new MyMIGoldModel();
+        $this->MyMIGoldModel ??= new MyMIGoldModel();
         $getCoinValue = ['current_value' => '0.00'];
         $getInitialCoinValue = null;
         try {
-            $getCoinValue = $goldModel->getCoinValue();
-            $getInitialCoinValue = $goldModel->getInitialCoinValue();
+            $getCoinValue = $this->MyMIGoldModel->getCoinValue();
+            $getInitialCoinValue = $this->MyMIGoldModel->getInitialCoinValue();
         } catch (\Throwable $e) {
             log_message('error', 'EarningsController::MyMIGold value fetch failed: {msg}', ['msg' => $e->getMessage()]);
         }
@@ -364,12 +366,12 @@ class EarningsController extends UserController
     }
 
     public function PurchaseMyMIGold() {
-        $goldModel = $this->MyMIGoldModel ??= new MyMIGoldModel();
+        $this->MyMIGoldModel ??= new MyMIGoldModel();
         $getCoinValue = ['current_value' => '0.00'];
         $getInitialCoinValue = null;
         try {
-            $getCoinValue = $goldModel->getCoinValue();
-            $getInitialCoinValue = $goldModel->getInitialCoinValue();
+            $getCoinValue = $this->MyMIGoldModel->getCoinValue();
+            $getInitialCoinValue = $this->MyMIGoldModel->getInitialCoinValue();
         } catch (\Throwable $e) {
             log_message('error', 'EarningsController::PurchaseMyMIGold value fetch failed: {msg}', ['msg' => $e->getMessage()]);
         }
