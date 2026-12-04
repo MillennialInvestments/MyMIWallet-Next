@@ -45,7 +45,7 @@ final class ShortUrlRedirectsTest extends CIUnitTestCase
         $routes->loadRoutes();
         $get = $routes->getRoutes('GET');
 
-        foreach (['alerts', 'investments', 'AI/Chat'] as $path) {
+        foreach (['alerts', 'investments', 'AI/Chat', 'Announcements', 'Memberships/Customize', 'Wallets/Purchase/Memberships/Customize', 'API/Solana/getMarketPrice'] as $path) {
             $this->assertArrayHasKey($path, $get, $path . ' has no route');
         }
     }
