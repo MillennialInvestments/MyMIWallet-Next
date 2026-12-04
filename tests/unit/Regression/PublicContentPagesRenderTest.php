@@ -158,6 +158,60 @@ final class PublicContentPagesRenderTest extends CIUnitTestCase
         $this->assertStringContainsString('MyMI', $html);
     }
 
+    public function testPublicLayoutAndRenderPagePassRequiredThemeVariables(): void
+    {
+        $db = db_connect();
+        $db->query('CREATE TABLE IF NOT EXISTS bf_marketing_page_seo (id INTEGER PRIMARY KEY AUTOINCREMENT, page_name TEXT, page_title TEXT, page_description TEXT, page_url TEXT, page_internal_url TEXT, page_image TEXT, status TEXT, source TEXT, created_at TEXT, updated_at TEXT)');
+        try {
+            $layoutHtml = view('themes/public/layouts/index', [
+                'content' => '<p>Gold Content</p>',
+            ]);
+            $this->assertStringContainsString('Gold Content', $layoutHtml);
+        } finally {
+            $db->query('DROP TABLE IF EXISTS bf_marketing_page_seo');
+        }
+
+        foreach ([
+            'app/Modules/Blog/Controllers/HowItWorks.php',
+            'app/Modules/Blog/Controllers/EarningsController.php',
+            'app/Modules/Advertise/Controllers/FeaturesController.php',
+        ] as $rel) {
+            $src = (string) file_get_contents(ROOTPATH . $rel);
+            $this->assertStringContainsString("'siteSettings'", $src, $rel . ' must pass siteSettings to themes/public/layouts/index');
+            $this->assertStringContainsString("'uri'", $src, $rel . ' must pass uri to themes/public/layouts/index');
+            $this->assertStringContainsString("'userAgent'", $src, $rel . ' must pass userAgent to themes/public/layouts/index');
+        }
+    }
+
+    public function testHowItWorksDiscordSlugDelegatesWithoutUndefinedSharingGuideUrl(): void
+    {
+        $controller = new class extends \App\Modules\Blog\Controllers\HowItWorksController {
+            public function commonData(): array
+            {
+                return [];
+            }
+
+            protected function renderPublic(string $view, array $data = []): \CodeIgniter\HTTP\ResponseInterface
+            {
+                return $this->response->setStatusCode(200)->setBody(view($view, $data));
+            }
+        };
+
+        $request = \Config\Services::incomingrequest(new \Config\App(), false);
+        $request->setMethod('get');
+        $controller->initController($request, \Config\Services::response(), \Config\Services::logger());
+
+        $response = $controller->show('discord');
+        $this->assertSame(200, $response->getStatusCode());
+        $body = (string) $response->getBody();
+        $this->assertStringContainsString('How The MyMI Discord Works', $body);
+        $this->assertStringContainsString('API/Discord/sharingGuide', $body);
+        $this->assertStringNotContainsString('<h1 class="mb-3">Discord</h1>', $body);
+
+        $viewHtml = view('App\Modules\Blog\Views\HowItWorks\Discord');
+        $this->assertStringContainsString('API/Discord/sharingGuide', $viewHtml);
+    }
+
     /**
      * @param list<string> $dirs
      * @return list<string>

@@ -96,7 +96,10 @@ class FeaturesController extends UserController
             'reportingData' => $reportingData,
             'seoData' => $seoData,
             'cuID' => $cuID,
-            'content' => $content
+            'content' => $content,
+            'siteSettings' => $this->siteSettings ?? config('SiteSettings'),
+            'uri' => $uri,
+            'userAgent' => method_exists($this->request, 'getUserAgent') ? $this->request->getUserAgent() : null,
         ];
 
         // Merge site settings with other data

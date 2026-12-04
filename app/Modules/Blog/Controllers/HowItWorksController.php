@@ -186,6 +186,17 @@ class HowItWorksController extends UserController
 
             $normalizedSlug = $canonicalSlug;
 
+            switch ($normalizedSlug) {
+                case 'discord':
+                    return $this->discord();
+                case 'streaming':
+                    return $this->streaming();
+                case 'mymi-gold':
+                    return $this->MyMIGold();
+                case 'purchase-mymi-gold':
+                    return $this->PurchaseMyMIGold();
+            }
+
             $viewMap = [
                 'overview'                        => 'themes/public/how_it_works/index', // legacy_howitworks_public_theme_overview_restore
                 'registering-an-account'          => 'App\Modules\Blog\Views\HowItWorks\Registering_An_Account',
