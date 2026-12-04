@@ -395,6 +395,8 @@ class OpsJobRegistry
     protected function handleRoutesSmokeTest(array $payload = []): array
     {
         $baseUrl = rtrim((string) ($payload['base_url'] ?? env('app.baseURL') ?? 'https://mymiwallet.com'), '/');
+        // Public or login-redirecting GET pages only. API, cron and POST-only URLs
+        // were removed 2026-12-04: they answer 401/404 by design and hid real failures.
         $routes  = $payload['routes'] ?? [
             '/',
             '/Login',
@@ -409,15 +411,9 @@ class OpsJobRegistry
             '/MyMI-Gold/Goals/Daily',
             '/Advisor',
             '/API/Health',
-            '/API/Ops/status',
-            '/API/Ops/dispatch',
-            '/Discord/completeOnboardingStep',
             '/Marketplace',
             '/AI/Chat',
-            '/AI/Notes',
             '/alerts',
-            '/cron/auth',
-            '/cron/Run-CRON-Tasks',
             '/investments',
             '/blog',
             '/pricing',

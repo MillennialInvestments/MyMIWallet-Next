@@ -316,6 +316,14 @@ $routes->group('', ['namespace' => '\App\Modules\User\Controllers'], static func
 });
 // Legal, terms, privacy, and compliance routes (GTM-057)
 $routes->get('Privacy-Policy', 'Home::privacyPolicy');
+// Lower-case and short URLs people type or old links use (404s in the ops smoke test, 2026-12-03).
+$routes->get('alerts', static fn() => redirect()->to(site_url('Alerts'), 301));
+$routes->get('investments', static fn() => redirect()->to(site_url('Investments'), 301));
+$routes->get('pricing', static fn() => redirect()->to(site_url('Memberships'), 301));
+$routes->get('Pricing', static fn() => redirect()->to(site_url('Memberships'), 301));
+$routes->get('security', static fn() => redirect()->to(site_url('How-It-Works/security'), 301));
+$routes->get('roadmap', static fn() => redirect()->to(site_url('Blog/News-And-Updates/The-Roadmap-To-The-Future-Of-Finance'), 301));
+$routes->get('AI/Chat', static fn() => redirect()->to(site_url('AI-Chat'), 301));
 $routes->get('privacy-policy', 'Home::privacyPolicy');
 $routes->get('privacy', 'Home::privacyPolicy');
 $routes->get('Legal/Privacy-Policy', 'Home::privacyPolicy');
@@ -874,116 +882,12 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
         $routes->post('topup', 'AuctionsAPIController::topUp', ['filter' => 'feature:auctions']);
     });
 
-    // ------------------------
-    // ✅ BrokerController
-    // ------------------------
-    $routes->group('Broker', function($routes) {
-        $routes->get('summary', 'BrokerAPIController::summary', ['filter' => 'apiToken']);
-        $routes->get('credit', 'BrokerAPIController::credit', ['filter' => 'apiToken']);
-        $routes->get('available', 'BrokerAPIController::available', ['filter' => 'apiToken']);
-        $routes->get('repayment', 'BrokerAPIController::repayment', ['filter' => 'apiToken']);
-        $routes->get('categories', 'BrokerAPIController::categories', ['filter' => 'apiToken']);
-        $routes->get('transactions', 'BrokerAPIController::transactions', ['filter' => 'apiToken']);
-        $routes->get('goals', 'BrokerAPIController::goals', ['filter' => 'apiToken']);
-        $routes->get('insights', 'BrokerAPIController::insights', ['filter' => 'apiToken']);
-        $routes->get('trends', 'BudgetController::trends');
-        $routes->get('net-worth', 'BudgetController::netWorth');
-        $routes->get('cash-flow', 'BudgetController::cashFlow');
-        $routes->get('budgets', 'BudgetController::budgets');
-        $routes->get('savings-goals', 'BrokerAPIController::savingsGoals', ['filter' => 'apiToken']);
-        $routes->get('investment-accounts', 'BrokerAPIController::investmentAccounts', ['filter' => 'apiToken']);
-        $routes->get('linked-accounts', 'BrokerAPIController::linkedAccounts');
-        $routes->get('add-linked-account', 'BrokerAPIController::addLinkedAccount');
-        $routes->get('remove-linked-account/(:segment)', 'BrokerAPIController::removeLinkedAccount/$1');
-        $routes->get('refresh-linked-account/(:segment)', 'BrokerAPIController::refreshLinkedAccount/$1');
-
-        $routes->get('fetchPlaidLinkToken/(:segment)', 'BrokerAPIController::fetchPlaidLinkToken/$1');
-        $routes->get('fetchPlaidLinkToken', 'BrokerAPIController::fetchPlaidLinkToken');
-        $routes->post('linkPlaidAccount', 'BrokerAPIController::linkPlaidAccount');
-        $routes->get('unlinkPlaidAccount/(:segment)', 'BrokerAPIController::unlinkPlaidAccount/$1');
-        $routes->get('refreshPlaidAccount/(:segment)', 'BrokerAPIController::refreshPlaidAccount/$1');
-        $routes->get('fetchPlaidAccounts/(:segment)', 'BrokerAPIController::fetchPlaidAccounts/$1');
-        $routes->get('fetchPlaidAccounts', 'BrokerAPIController::fetchPlaidAccounts');
-        $routes->get('fetchPlaidTransactions/(:segment)', 'BrokerAPIController::fetchPlaidTransactions/$1');
-        $routes->get('fetchPlaidTransactions', 'BrokerAPIController::fetchPlaidTransactions');
-        $routes->get('fetchPlaidBalances/(:segment)', 'BrokerAPIController::fetchPlaidBalances/$1');
-        $routes->get('fetchPlaidBalances', 'BrokerAPIController::fetchPlaidBalances');
-        $routes->get('fetchPlaidIncome/(:segment)', 'BrokerAPIController::fetchPlaidIncome/$1');
-        $routes->get('fetchPlaidIncome', 'BrokerAPIController::fetchPlaidIncome');
-        $routes->get('fetchPlaidLiabilities/(:segment)', 'BrokerAPIController::fetchPlaidLiabilities/$1');
-        $routes->get('fetchPlaidLiabilities', 'BrokerAPIController::fetchPlaidLiabilities');
-        $routes->get('fetchPlaidIdentity/(:segment)', 'BrokerAPIController::fetchPlaidIdentity/$1');
-        $routes->get('fetchPlaidIdentity', 'BrokerAPIController::fetchPlaidIdentity');
-        $routes->get('fetchPlaidInvestments/(:segment)', 'BrokerAPIController::fetchPlaidInvestments/$1');
-        $routes->get('fetchPlaidInvestments', 'BrokerAPIController::fetchPlaidInvestments');
-        $routes->get('fetchPlaidHoldings/(:segment)', 'BrokerAPIController::fetchPlaidHoldings/$1');
-        $routes->get('fetchPlaidHoldings', 'BrokerAPIController::fetchPlaidHoldings');
-        $routes->get('fetchRobinhoodAccounts', 'BrokerAPIController::fetchRobinhoodAccounts');
-        $routes->get('fetchRobinhoodAccountDetails/(:segment)', 'BrokerAPIController::fetchRobinhoodAccountDetails/$1');
-        $routes->get('fetchRobinhoodPositions/(:segment)', 'BrokerAPIController::fetchRobinhoodPositions/$1');
-        $routes->get('fetchRobinhoodPositions', 'BrokerAPIController::fetchRobinhoodPositions');
-        $routes->get('fetchRobinhoodPortfolio/(:segment)', 'BrokerAPIController::fetchRobinhoodPortfolio/$1');
-        $routes->get('fetchRobinhoodPortfolio', 'BrokerAPIController::fetchRobinhoodPortfolio');
-        $routes->get('fetchRobinhoodWatchlists/(:segment)', 'BrokerAPIController::fetchRobinhoodWatchlists/$1');
-        $routes->get('fetchRobinhoodWatchlists', 'BrokerAPIController::fetchRobinhoodWatchlists');
-        $routes->get('fetchRobinhoodOrders/(:segment)', 'BrokerAPIController::fetchRobinhoodOrders/$1');
-        $routes->get('fetchRobinhoodOrders', 'BrokerAPIController::fetchRobinhoodOrders');
-        $routes->get('fetchRobinhoodOrderDetails/(:segment)', 'BrokerAPIController::fetchRobinhoodOrderDetails/$1');
-        $routes->get('fetchRobinhoodOrderDetails', 'BrokerAPIController::fetchRobinhoodOrderDetails');
-        $routes->get('fetchRobinhoodInstruments/(:segment)', 'BrokerAPIController::fetchRobinhoodInstruments/$1');
-        $routes->get('fetchRobinhoodInstruments', 'BrokerAPIController::fetchRobinhoodInstruments');
-        $routes->get('fetchRobinhoodQuotes/(:segment)', 'BrokerAPIController::fetchRobinhoodQuotes/$1');
-        $routes->get('fetchRobinhoodQuotes', 'BrokerAPIController::fetchRobinhoodQuotes');
-        $routes->get('fetchRobinhoodDividends/(:segment)', 'BrokerAPIController::fetchRobinhoodDividends/$1');
-        $routes->get('fetchRobinhoodDividends', 'BrokerAPIController::fetchRobinhoodDividends');
-        $routes->get('fetchRobinhoodTransfers/(:segment)', 'BrokerAPIController::fetchRobinhoodTransfers/$1');
-        $routes->get('fetchRobinhoodTransfers', 'BrokerAPIController::fetchRobinhoodTransfers');
-        $routes->get('fetchRobinhoodWatchlistItems/(:segment)', 'BrokerAPIController::fetchRobinhoodWatchlistItems/$1');
-        $routes->get('fetchRobinhoodWatchlistItems', 'BrokerAPIController::fetchRobinhoodWatchlistItems');
-        $routes->get('fetchRobinhoodTransactionHistory/(:segment)', 'BrokerAPIController::fetchRobinhoodTransactionHistory/$1');
-        $routes->get('fetchRobinhoodTransactionHistory', 'BrokerAPIController::fetchRobinhoodTransactionHistory');
-        $routes->get('fetchRobinhoodNotifications/(:segment)', 'BrokerAPIController::fetchRobinhoodNotifications/$1');
-        $routes->get('fetchRobinhoodNotifications', 'BrokerAPIController::fetchRobinhoodNotifications');
-        $routes->get('fetchRobinhoodACHRelationships/(:segment)', 'BrokerAPIController::fetchRobinhoodACHRelationships/$1');
-        $routes->get('fetchRobinhoodACHRelationships', 'BrokerAPIController::fetchRobinhoodACHRelationships');
-        $routes->get('fetchRobinhoodCryptoAccounts/(:segment)', 'BrokerAPIController::fetchRobinhoodCryptoAccounts/$1');
-        $routes->get('fetchRobinhoodCryptoAccounts', 'BrokerAPIController::fetchRobinhoodCryptoAccounts');
-        $routes->get('fetchRobinhoodCryptoPositions/(:segment)', 'BrokerAPIController::fetchRobinhoodCryptoPositions/$1');
-        $routes->get('fetchRobinhoodCryptoPositions', 'BrokerAPIController::fetchRobinhoodCryptoPositions');
-        $routes->get('fetchRobinhoodCryptoPortfolio/(:segment)', 'BrokerAPIController::fetchRobinhoodCryptoPortfolio/$1');
-        $routes->get('fetchRobinhoodCryptoPortfolio', 'BrokerAPIController::fetchRobinhoodCryptoPortfolio');
-        $routes->get('fetchRobinhoodCryptoOrders/(:segment)', 'BrokerAPIController::fetchRobinhoodCryptoOrders/$1');
-        $routes->get('fetchRobinhoodCryptoOrders', 'BrokerAPIController::fetchRobinhoodCryptoOrders');
-        $routes->get('fetchRobinhoodCryptoOrderDetails/(:segment)', 'BrokerAPIController::fetchRobinhoodCryptoOrderDetails/$1');
-        $routes->get('fetchRobinhoodCryptoOrderDetails', 'BrokerAPIController::fetchRobinhoodCryptoOrderDetails');
-        $routes->get('fetchRobinhoodCryptoTransactions/(:segment)', 'BrokerAPIController::fetchRobinhoodCryptoTransactions/$1');
-        $routes->get('fetchRobinhoodCryptoTransactions', 'BrokerAPIController::fetchRobinhoodCryptoTransactions');
-        $routes->get('fetchRobinhoodCryptoQuotes/(:segment)', 'BrokerAPIController::fetchRobinhoodCryptoQuotes/$1');
-        $routes->get('fetchRobinhoodCryptoQuotes', 'BrokerAPIController::fetchRobinhoodCryptoQuotes');
-    });
+    // Broker API routes removed 2026-12-04: BrokerAPIController does not exist (48 dead routes).
 
     // ------------------------
     // ✅ BudgetAPIController
     // ------------------------
     $routes->group('Budget', function($routes) {
-        $routes->get('summary', 'BudgetAPIController::summary');
-        $routes->get('credit', 'BudgetAPIController::credit');
-        $routes->get('available', 'BudgetAPIController::available');
-        $routes->get('repayment', 'BudgetAPIController::repayment');
-        $routes->get('categories', 'BudgetAPIController::categories');
-        $routes->get('transactions', 'BudgetAPIController::transactions');
-        $routes->get('goals', 'BudgetAPIController::goals');
-        $routes->get('insights', 'BudgetAPIController::insights');
-        $routes->get('trends', 'BudgetAPIController::trends');
-        $routes->get('net-worth', 'BudgetAPIController::netWorth');
-        $routes->get('cash-flow', 'BudgetAPIController::cashFlow');
-        $routes->get('budgets', 'BudgetAPIController::budgets');
-        $routes->get('savings-goals', 'BudgetAPIController::savingsGoals');
-        $routes->get('investment-accounts', 'BudgetAPIController::investmentAccounts');
-        $routes->get('linked-accounts', 'BudgetAPIController::linkedAccounts');
-        $routes->get('add-linked-account', 'BudgetAPIController::addLinkedAccount');
-        $routes->get('remove-linked-account/(:segment)', 'BudgetAPIController::removeLinkedAccount/$1');
-        $routes->get('refresh-linked-account/(:segment)', 'BudgetAPIController::refreshLinkedAccount/$1');
         $routes->get('Data', 'BudgetAPIController::apiBudgetData');
         $routes->get('Credit', 'BudgetAPIController::apiCreditData');
         $routes->get('Available', 'BudgetAPIController::apiAvailableData');
