@@ -28,6 +28,7 @@ gq-ai01 (170.75.250.237), so the Node chat no longer gets public traffic.
    | `tier` | `public` or `premium` |
    | `iat`, `exp` | now, now + 120 s |
    | `jti` | 128 random bits; the chat accepts each one once |
+   | `pf` | optional portfolio grant (Phase 4), only while `TBI_CHAT_PORTFOLIO` is on |
 
    The token carries no name, email or account data. The link is never
    logged; the redirect is sent with `Cache-Control: no-store` and
@@ -49,6 +50,7 @@ until the owner sets the paid-AI list and a monthly dollar cap.
 | `TBI_CHAT_URL` | optional, default `https://chat.mymiwallet.com` (must be https) |
 | `TBI_CHAT_ISSUER` | optional, default `https://www.mymiwallet.com` (must match the TBI tenant registry) |
 | `TBI_CHAT_PORTFOLIO` | `on` to answer the chat's read-only portfolio request (Phase 4, default `off`) |
+| `TBI_CHAT_PORTFOLIO_KEY` | MyMI-only key (32+ random bytes) that signs portfolio grants; never shared with TBI or any other app |
 
 While it is off, the sidebar item is hidden and `/AI-Chat` returns to the
 dashboard with "The AI chat is not available yet".
@@ -104,15 +106,20 @@ two hours, or at once when the TBI side turns `TENANT_MYMI_ENABLED=off`.
 A signed-in member can tick **My MyMI summary** under the chat box. For that
 one message the chat on TBI asks MyMI for the member's own totals:
 
-`GET /API/TbiChat/portfolio` with `Authorization: Bearer <token>`
+`GET /API/TbiChat/portfolio` with `Authorization: Bearer <grant>`
 (`App\Controllers\Api\TbiChatPortfolioController`, `App\Libraries\TbiChat\TbiChatPortfolio`).
 
-- The token is HS256 with `TBI_CHAT_SIGNING_KEY`, signed by the chat:
-  `iss https://chat.mymiwallet.com` (`TBI_CHAT_URL`), `aud` = the host the
-  request reached, `tenant mymi`, `scope portfolio.read`, `sub` = member id,
-  at most 120 s, `jti` used once (cache). The member id comes only from this
-  token, never from the query string or a cookie. MyMI's own sign-in link
-  token cannot read it (wrong issuer, audience and scope).
+- Identity comes from MyMI's own login. When a signed-in member opens
+  `/AI-Chat`, MyMI signs a **portfolio grant** for the session user with
+  `TBI_CHAT_PORTFOLIO_KEY`, a key only MyMI holds, and puts it in the sign-in
+  token as the opaque claim `pf`. Grant claims: `iss https://www.mymiwallet.com`,
+  `aud mymi-portfolio`, `scope portfolio.read`, `sub` = member id, `iat`/`exp`
+  at most 2 hours apart (the chat session's length).
+- The chat keeps the grant in the member's chat session and sends it back
+  unchanged. It cannot change it or make one for another member: neither the
+  shared chat key (`TBI_CHAT_SIGNING_KEY`) nor MyMI's sign-in token is
+  accepted. The member id comes only from the grant, never from the query
+  string or a cookie.
 - The answer is totals only, built from the dashboard's executive summary
   (cached 120 s): net worth, assets, debts, cash/investments/crypto/available
   credit, this month's income/spending/net, tracked positions value, gain/loss,

@@ -9,31 +9,21 @@ use App\Libraries\TbiChat\TbiChatPortfolio;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Phase 4 portfolio read for the MyMI AI chat: only a token the chat signed
- * for this host, with scope portfolio.read, used once, names a member; the
- * answer carries totals only.
+ * Phase 4 portfolio read for the MyMI AI chat: MyMI signs a grant for the
+ * member from its own session with a MyMI-only key; only that grant names a
+ * member, and the answer carries totals only.
  *
  * @internal
  */
 final class TbiChatPortfolioTest extends TestCase
 {
-    private const KEY = 'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk';
+    private const KEY = 'pppppppppppppppppppppppppppppppppppppppp';
+    private const CHAT_KEY = 'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk';
     private const NOW = 1_800_000_000;
-    private const HOST = 'www.mymiwallet.com';
-
-    /** @var array<string, true> */
-    private array $used = [];
 
     private function portfolio(bool $enabled = true, string $key = self::KEY): TbiChatPortfolio
     {
-        return new TbiChatPortfolio($enabled, $key, function (string $id): bool {
-            if (isset($this->used[$id])) {
-                return false;
-            }
-            $this->used[$id] = true;
-
-            return true;
-        });
+        return new TbiChatPortfolio($enabled, $key);
     }
 
     private static function b64(string $raw): string
@@ -44,14 +34,12 @@ final class TbiChatPortfolioTest extends TestCase
     private static function token(array $override = [], string $key = self::KEY, string $alg = 'HS256'): string
     {
         $claims = array_merge([
-            'iss' => 'https://chat.mymiwallet.com',
-            'aud' => self::HOST,
-            'tenant' => 'mymi',
+            'iss' => 'https://www.mymiwallet.com',
+            'aud' => 'mymi-portfolio',
             'scope' => 'portfolio.read',
             'sub' => '4821',
             'iat' => self::NOW,
-            'exp' => self::NOW + 60,
-            'jti' => bin2hex(random_bytes(16)),
+            'exp' => self::NOW + 7200,
         ], $override);
         $claims = array_filter($claims, static fn ($v): bool => $v !== null);
         $h = self::b64((string) json_encode(['alg' => $alg, 'typ' => 'JWT']));
@@ -60,18 +48,22 @@ final class TbiChatPortfolioTest extends TestCase
         return $h . '.' . $c . '.' . self::b64(hash_hmac('sha256', $h . '.' . $c, $key, true));
     }
 
-    public function testAValidTokenNamesTheMemberOnce(): void
+    public function testAGrantNamesTheMemberForTheWholeChatSession(): void
     {
         $p = $this->portfolio();
-        $t = self::token();
-        $this->assertSame(['ok' => true, 'user' => 4821], $p->verify('Bearer ' . $t, self::HOST, self::NOW));
-        $this->assertSame('replayed', $p->verify('Bearer ' . $t, self::HOST, self::NOW)['reason']);
+        $grant = (string) $p->grant(4821, self::NOW);
+        $this->assertSame(['ok' => true, 'user' => 4821], $p->verify('Bearer ' . $grant, self::NOW));
+        $this->assertSame(['ok' => true, 'user' => 4821], $p->verify('Bearer ' . $grant, self::NOW + 3600));
+        $this->assertSame('expired', $p->verify('Bearer ' . $grant, self::NOW + 7201)['reason']);
     }
 
-    public function testOffOrShortKeyRefusesEverything(): void
+    public function testOffOrShortKeyRefusesEverythingAndGrantsNothing(): void
     {
-        $this->assertSame('off', $this->portfolio(false)->verify('Bearer ' . self::token(), self::HOST, self::NOW)['reason']);
-        $this->assertSame('off', $this->portfolio(true, 'short')->verify('Bearer ' . self::token(), self::HOST, self::NOW)['reason']);
+        $this->assertSame('off', $this->portfolio(false)->verify('Bearer ' . self::token(), self::NOW)['reason']);
+        $this->assertSame('off', $this->portfolio(true, 'short')->verify('Bearer ' . self::token(), self::NOW)['reason']);
+        $this->assertNull($this->portfolio(false)->grant(4821, self::NOW));
+        $this->assertNull($this->portfolio(true, 'short')->grant(4821, self::NOW));
+        $this->assertNull($this->portfolio()->grant(0, self::NOW));
     }
 
     public function testWrongTokensAreRefused(): void
@@ -80,32 +72,48 @@ final class TbiChatPortfolioTest extends TestCase
             'bad_signature' => self::token([], str_repeat('x', 40)),
             'alg_refused' => self::token([], self::KEY, 'none'),
             'wrong_token' => self::token(['scope' => 'usage.read']),
-            'wrong_audience' => self::token(['aud' => 'chat.mymiwallet.com']),
-            'bad_times' => self::token(['exp' => self::NOW + 600]),
-            'expired' => self::token(['iat' => self::NOW - 400, 'exp' => self::NOW - 300]),
+            'bad_times' => self::token(['exp' => self::NOW + 7201]),
+            'expired' => self::token(['iat' => self::NOW - 8000, 'exp' => self::NOW - 1000]),
             'bad_subject' => self::token(['sub' => '0']),
-            'bad_jti' => self::token(['jti' => 'short']),
         ];
         foreach ($cases as $reason => $token) {
-            $this->assertSame($reason, $this->portfolio()->verify('Bearer ' . $token, self::HOST, self::NOW)['reason'], $reason);
+            $this->assertSame($reason, $this->portfolio()->verify('Bearer ' . $token, self::NOW)['reason'], $reason);
         }
-        $this->assertSame('wrong_token', $this->portfolio()->verify('Bearer ' . self::token(['sub' => 'anon:x', 'iss' => 'https://evil.test']), self::HOST, self::NOW)['reason']);
-        $this->assertSame('bearer_required', $this->portfolio()->verify('', self::HOST, self::NOW)['reason']);
-        $this->assertSame('bearer_required', $this->portfolio()->verify('Basic abc', self::HOST, self::NOW)['reason']);
+        $this->assertSame('wrong_token', $this->portfolio()->verify('Bearer ' . self::token(['aud' => 'chat.mymiwallet.com']), self::NOW)['reason']);
+        $this->assertSame('wrong_token', $this->portfolio()->verify('Bearer ' . self::token(['iss' => 'https://chat.mymiwallet.com']), self::NOW)['reason']);
+        $this->assertSame('expired', $this->portfolio()->verify('Bearer ' . self::token(['iat' => self::NOW + 120, 'exp' => self::NOW + 600]), self::NOW)['reason']);
+        $this->assertSame('bearer_required', $this->portfolio()->verify('', self::NOW)['reason']);
+        $this->assertSame('bearer_required', $this->portfolio()->verify('Basic abc', self::NOW)['reason']);
+        $this->assertSame('bearer_required', $this->portfolio()->verify('Bearer ' . str_repeat('a', 2050) . '.b.c', self::NOW)['reason']);
+    }
+
+    public function testTheSharedChatKeyCannotMintAGrant(): void
+    {
+        // Whoever holds the chat signing key (the chat, a leak) signs a
+        // perfect-looking grant: MyMI still refuses it.
+        $forged = self::token([], self::CHAT_KEY);
+        $this->assertSame('bad_signature', $this->portfolio()->verify('Bearer ' . $forged, self::NOW)['reason']);
     }
 
     public function testMyMIsOwnSignInTokenCannotReadAPortfolio(): void
     {
         $signin = (string) (new TbiChatLink(true, self::KEY))->token(4821, 'premium', self::NOW);
-        $this->assertFalse($this->portfolio()->verify('Bearer ' . $signin, self::HOST, self::NOW)['ok']);
-        $this->assertFalse($this->portfolio()->verify('Bearer ' . $signin, 'chat.mymiwallet.com', self::NOW)['ok']);
+        $this->assertFalse($this->portfolio()->verify('Bearer ' . $signin, self::NOW)['ok']);
     }
 
-    public function testTheAudienceMustBeTheHostTheRequestReached(): void
+    public function testTheSignInLinkCarriesAValidGrantAsPf(): void
     {
-        $staging = self::token(['aud' => 'staging.mymiwallet.com']);
-        $this->assertSame('wrong_audience', $this->portfolio()->verify('Bearer ' . $staging, self::HOST, self::NOW)['reason']);
-        $this->assertTrue($this->portfolio()->verify('Bearer ' . $staging, 'Staging.MyMIWallet.com:443', self::NOW)['ok']);
+        $grant = (string) $this->portfolio()->grant(4821, self::NOW);
+        $link = new TbiChatLink(true, self::CHAT_KEY);
+        $claims = static function (?string $t): array {
+            $parts = explode('.', (string) $t);
+
+            return (array) json_decode((string) base64_decode(strtr($parts[1] ?? '', '-_', '+/')), true);
+        };
+        $this->assertSame($grant, $claims($link->token(4821, 'premium', self::NOW, null, $grant))['pf'] ?? null);
+        $this->assertArrayNotHasKey('pf', $claims($link->token(4821, 'premium', self::NOW)));
+        $this->assertArrayNotHasKey('pf', $claims($link->token(4821, 'premium', self::NOW, null, 'not a jwt')));
+        $this->assertArrayNotHasKey('pf', $claims($link->token(4821, 'premium', self::NOW, null, str_repeat('a', 2050) . '.b.c')));
     }
 
     public function testSummaryHasTotalsOnly(): void

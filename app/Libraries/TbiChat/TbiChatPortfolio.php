@@ -4,46 +4,41 @@ declare(strict_types=1);
 
 namespace App\Libraries\TbiChat;
 
-use Closure;
-
 /**
  * Phase 4 of the MyMI tenant chat (timothyburks docs/aiops/mymi-tenant-chat.md):
  * the member's own money summary for the AI chat, read-only.
  *
- * The chat on TBI AIOps calls GET /API/TbiChat/portfolio with
- * "Authorization: Bearer <token>". The token is an HS256 JWT signed with the
- * shared TBI_CHAT_SIGNING_KEY by the chat (timothyburks TenantTools):
+ * Identity comes from MyMI's own login, not from the chat. When a signed-in
+ * member opens AI Chat (AIChatController, session user id), MyMI signs a
+ * portfolio grant with TBI_CHAT_PORTFOLIO_KEY, a key only MyMI holds (not the
+ * shared chat key), and puts it in the sign-in link as the opaque claim "pf".
+ * The chat keeps the grant in the member's chat session and sends it back as
+ * "Authorization: Bearer <grant>" on GET /API/TbiChat/portfolio. MyMI checks
+ * its own signature, so the chat (or anyone holding the shared chat key)
+ * cannot read any member MyMI did not sign a grant for, and a grant ends with
+ * the chat session (2 hours).
  *
- *   iss https://chat.mymiwallet.com   aud the host it was sent to
- *   tenant mymi   scope portfolio.read   sub the member's numeric id
- *   iat/exp at most 120 s apart   jti used once
- *
- * The member id comes only from that signed token, which the chat fills from
- * the member's own chat session (itself started by MyMI's signed link). A
- * MyMI sign-in link token (iss www, aud chat, no scope) is refused here.
+ *   iss https://www.mymiwallet.com   aud mymi-portfolio   scope portfolio.read
+ *   sub the member's numeric id      iat/exp at most 2 h apart
  *
  * The answer holds totals only: no account names, numbers, institutions or
- * transactions. Off until TBI_CHAT_ENABLED=on, TBI_CHAT_PORTFOLIO=on and the
- * key is set.
+ * transactions. Off until TBI_CHAT_ENABLED=on, TBI_CHAT_PORTFOLIO=on and
+ * TBI_CHAT_PORTFOLIO_KEY (32+ bytes) is set.
  */
 final class TbiChatPortfolio
 {
-    public const ISSUER = 'https://chat.mymiwallet.com';
+    public const AUDIENCE = 'mymi-portfolio';
     public const SCOPE = 'portfolio.read';
-    public const MAX_TTL = 120;
+    /** Same as the chat session it rides in. */
+    public const TTL = 7200;
     public const SKEW = 60;
     public const TOP_MAX = 10;
-
-    /** @var Closure(string, int): bool claims a jti once; false when already used */
-    private Closure $claimJti;
 
     public function __construct(
         private readonly bool $enabled,
         private readonly string $key,
-        callable $claimJti,
-        private readonly string $issuer = self::ISSUER,
+        private readonly string $issuer = TbiChatLink::DEFAULT_ISSUER,
     ) {
-        $this->claimJti = Closure::fromCallable($claimJti);
     }
 
     public static function fromEnv(): self
@@ -53,21 +48,11 @@ final class TbiChatPortfolio
 
             return is_string($value) && trim($value) !== '' ? trim($value) : $default;
         };
-        $cache = service('cache');
 
         return new self(
             strtolower($read('TBI_CHAT_ENABLED', 'off')) === 'on' && strtolower($read('TBI_CHAT_PORTFOLIO', 'off')) === 'on',
-            $read('TBI_CHAT_SIGNING_KEY'),
-            static function (string $id, int $ttl) use ($cache): bool {
-                $key = 'tbichat_pf_jti_' . $id;
-                if ($cache->get($key) !== null) {
-                    return false;
-                }
-                $cache->save($key, 1, $ttl);
-
-                return true;
-            },
-            rtrim($read('TBI_CHAT_URL', self::ISSUER), '/'),
+            $read('TBI_CHAT_PORTFOLIO_KEY'),
+            $read('TBI_CHAT_ISSUER', TbiChatLink::DEFAULT_ISSUER),
         );
     }
 
@@ -76,17 +61,36 @@ final class TbiChatPortfolio
         return $this->enabled && strlen($this->key) >= TbiChatLink::MIN_KEY_BYTES;
     }
 
+    /** A grant for a member resolved from MyMI's own session; null while off. */
+    public function grant(int $userId, int $now): ?string
+    {
+        if (! $this->enabled() || $userId <= 0) {
+            return null;
+        }
+        $h = self::b64((string) json_encode(['alg' => 'HS256', 'typ' => 'JWT']));
+        $c = self::b64((string) json_encode([
+            'iss' => $this->issuer,
+            'aud' => self::AUDIENCE,
+            'scope' => self::SCOPE,
+            'sub' => (string) $userId,
+            'iat' => $now,
+            'exp' => $now + self::TTL,
+        ], JSON_UNESCAPED_SLASHES));
+
+        return $h . '.' . $c . '.' . self::b64(hash_hmac('sha256', $h . '.' . $c, $this->key, true));
+    }
+
     /**
-     * The member id a portfolio token names, or the refusal reason.
+     * The member id a grant names, or the refusal reason.
      *
      * @return array{ok:true, user:int}|array{ok:false, reason:string}
      */
-    public function verify(string $authorization, string $host, int $now): array
+    public function verify(string $authorization, int $now): array
     {
         if (! $this->enabled()) {
             return ['ok' => false, 'reason' => 'off'];
         }
-        if (! preg_match('/^Bearer\s+([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/', trim($authorization), $m) || strlen($m[1]) > 4096) {
+        if (! preg_match('/^Bearer\s+([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/', trim($authorization), $m) || strlen($m[1]) > 2048) {
             return ['ok' => false, 'reason' => 'bearer_required'];
         }
         [$h64, $c64, $s64] = explode('.', $m[1]);
@@ -102,31 +106,20 @@ final class TbiChatPortfolio
         if (! hash_equals(hash_hmac('sha256', $h64 . '.' . $c64, $this->key, true), $sig)) {
             return ['ok' => false, 'reason' => 'bad_signature'];
         }
-        if (($claims['iss'] ?? null) !== $this->issuer || ($claims['tenant'] ?? null) !== TbiChatLink::TENANT || ($claims['scope'] ?? null) !== self::SCOPE) {
+        if (($claims['iss'] ?? null) !== $this->issuer || ($claims['aud'] ?? null) !== self::AUDIENCE || ($claims['scope'] ?? null) !== self::SCOPE) {
             return ['ok' => false, 'reason' => 'wrong_token'];
-        }
-        $host = strtolower(trim((string) preg_replace('/:\d+$/', '', $host)));
-        if ($host === '' || ($claims['aud'] ?? null) !== $host) {
-            return ['ok' => false, 'reason' => 'wrong_audience'];
         }
         $iat = $claims['iat'] ?? null;
         $exp = $claims['exp'] ?? null;
-        if (! is_int($iat) || ! is_int($exp) || $exp <= $iat || $exp - $iat > self::MAX_TTL) {
+        if (! is_int($iat) || ! is_int($exp) || $exp <= $iat || $exp - $iat > self::TTL) {
             return ['ok' => false, 'reason' => 'bad_times'];
         }
-        if ($iat > $now + self::SKEW || $exp + self::SKEW < $now) {
+        if ($iat > $now + self::SKEW || $exp < $now) {
             return ['ok' => false, 'reason' => 'expired'];
         }
         $sub = $claims['sub'] ?? null;
         if (! is_string($sub) || ! preg_match('/^[1-9][0-9]{0,18}$/', $sub)) {
             return ['ok' => false, 'reason' => 'bad_subject'];
-        }
-        $jti = $claims['jti'] ?? null;
-        if (! is_string($jti) || ! preg_match('/^[A-Za-z0-9_-]{16,128}$/', $jti)) {
-            return ['ok' => false, 'reason' => 'bad_jti'];
-        }
-        if (! ($this->claimJti)(hash('sha256', $jti), self::MAX_TTL + 2 * self::SKEW)) {
-            return ['ok' => false, 'reason' => 'replayed'];
         }
 
         return ['ok' => true, 'user' => (int) $sub];
@@ -196,6 +189,11 @@ final class TbiChatPortfolio
         }
 
         return (is_int($v) || is_float($v)) && is_finite((float) $v) ? round((float) $v, 2) : 0.0;
+    }
+
+    private static function b64(string $raw): string
+    {
+        return rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
     }
 
     private static function b64decode(string $s): ?string

@@ -11,10 +11,11 @@ use Config\Services;
 use Throwable;
 
 /**
- * GET /API/TbiChat/portfolio: the signed-in chat member's own totals for the
- * MyMI AI chat on TBI AIOps (Phase 4, read-only). The member id comes only
- * from the signed bearer token (TbiChatPortfolio::verify), never from the
- * query string or a session. Logs ids and reasons only, never amounts.
+ * GET /API/TbiChat/portfolio: the chat member's own totals for the MyMI AI
+ * chat on TBI AIOps (Phase 4, read-only). The member id comes from a grant
+ * MyMI itself signed from the member's MyMI session when they opened AI Chat
+ * (TbiChatPortfolio::grant, MyMI-only key), never from the query string or
+ * the chat. Logs ids and reasons only, never amounts.
  */
 class TbiChatPortfolioController extends Controller
 {
@@ -27,11 +28,7 @@ class TbiChatPortfolioController extends Controller
             return $this->response->setStatusCode(404)->setJSON(['ok' => false, 'error' => 'not_found']);
         }
         $now = time();
-        $verified = $portfolio->verify(
-            $this->request->getHeaderLine('Authorization'),
-            (string) $this->request->getUri()->getHost(),
-            $now,
-        );
+        $verified = $portfolio->verify($this->request->getHeaderLine('Authorization'), $now);
         if (! $verified['ok']) {
             log_message('notice', 'tbi_chat portfolio refused reason={reason}', ['reason' => $verified['reason']]);
 

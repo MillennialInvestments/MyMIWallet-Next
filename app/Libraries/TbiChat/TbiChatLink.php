@@ -78,9 +78,9 @@ final class TbiChatLink
      * One-time sign-in URL for $userId. Null when the link is off or the
      * input is not valid (never a half-signed link).
      */
-    public function linkFor(int $userId, string $tier, int $now, ?string $firstName = null): ?string
+    public function linkFor(int $userId, string $tier, int $now, ?string $firstName = null, ?string $portfolioGrant = null): ?string
     {
-        $token = $this->token($userId, $tier, $now, $firstName);
+        $token = $this->token($userId, $tier, $now, $firstName, $portfolioGrant);
 
         return $token === null ? null : rtrim($this->url, '/') . '/enter?token=' . $token;
     }
@@ -126,7 +126,12 @@ final class TbiChatLink
         ]);
     }
 
-    public function token(int $userId, string $tier, int $now, ?string $firstName = null): ?string
+    /**
+     * $portfolioGrant: optional opaque grant from TbiChatPortfolio::grant()
+     * (claim "pf"), signed with a MyMI-only key, so the chat can read this
+     * member's own totals and nobody else's.
+     */
+    public function token(int $userId, string $tier, int $now, ?string $firstName = null, ?string $portfolioGrant = null): ?string
     {
         if (! $this->enabled() || $userId <= 0 || ! in_array($tier, self::TIERS, true)) {
             return null;
@@ -144,6 +149,9 @@ final class TbiChatLink
         $name = $this->sendName ? self::firstName($firstName) : null;
         if ($name !== null) {
             $claims['name'] = $name;
+        }
+        if ($portfolioGrant !== null && preg_match('/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/', $portfolioGrant) && strlen($portfolioGrant) <= 2048) {
+            $claims['pf'] = $portfolioGrant;
         }
 
         return $this->sign($claims);
