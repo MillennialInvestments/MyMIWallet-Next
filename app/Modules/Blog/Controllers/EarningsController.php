@@ -41,7 +41,9 @@ class EarningsController extends UserController
         $this->request                                  = Services::request(); 
         $this->uri                                      = $this->request->getUri(); 
 //         $this->MyMIAnalytics                            = new MyMIAnalytics(); // replaced by BaseController getter
-//         $this->MyMIGoldModel                            = new MyMIGoldModel(); // replaced by BaseController getter
+        // No BaseController getter exists for this name, and the declared
+        // property hides __get(), so it must be set here (getCoinValue() on null).
+        $this->MyMIGoldModel                            = new MyMIGoldModel();
         $this->pageSEOModel                             = new PageSEOModel();
         $this->subscribeModel                           = new SubscribeModel();
         $this->userModel                                = new UserModel();
