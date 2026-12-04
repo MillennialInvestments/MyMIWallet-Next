@@ -1,6 +1,8 @@
 <?php
 $currentUserID         = $current_user->id ?? '';
 $currentUserRoleID     = $current_user->role_id ?? '';
+$uri                   = $uri ?? service('uri');
+$socialMedia           = $socialMedia ?? config('SocialMedia');
 $cuID                  = $cuID ?? 0;
 $beta                  = $beta ?? 0;
 $registerType = $uri->getSegment(1);
@@ -9,11 +11,12 @@ $btnURL = empty($cuID) ? ($beta === 0 ? site_url('/Free/register') : site_url('/
 $btnText = empty($cuID) ? 'Register Now' : 'Dashboard';
 $pageURIA              = $pageURIA ?? '';
 
-$totalActiveUsers      = $reporting['totalActiveUsers'];
-$totalWalletsCreated   = $reporting['totalWalletsCreated'];
-$totalTradesTracked    = $reporting['totalTradesTracked'];
-$totalActivePartners   = $reporting['totalActivePartners'];
-$totalApprovedAssets   = $reporting['totalApprovedAssets'];
+$reporting             = is_array($reporting ?? null) ? $reporting : ($_SESSION['reporting'] ?? []);
+$totalActiveUsers      = $reporting['totalActiveUsers'] ?? 0;
+$totalWalletsCreated   = $reporting['totalWalletsCreated'] ?? 0;
+$totalTradesTracked    = $reporting['totalTradesTracked'] ?? 0;
+$totalActivePartners   = $reporting['totalActivePartners'] ?? 0;
+$totalApprovedAssets   = $reporting['totalApprovedAssets'] ?? 0;
 ?>
 
 <style <?= $nonce['style'] ?? '' ?>>
@@ -40,7 +43,7 @@ $totalApprovedAssets   = $reporting['totalApprovedAssets'];
                     </h3>                        
                     <div class="video-container position-relative rounded-4 overflow-hidden shadow-lg">
                         <div class="ratio ratio-16x9">
-                            <iframe src="<?= $socialMedia->promotional_yt_video ?>" title="Determining Your Financial Goals with MyMI Wallet" allowfullscreen></iframe>
+                            <iframe src="<?= esc($socialMedia->promotional_yt_video ?? '', 'attr') ?>" title="Determining Your Financial Goals with MyMI Wallet" allowfullscreen></iframe>
                         </div>
                         <!-- <div class="video-overlay d-flex align-items-center justify-content-center">
                             <button class="btn-play" id="play-video">

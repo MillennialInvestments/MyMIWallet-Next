@@ -24,11 +24,12 @@ if (empty($cuID)) {
     $btnURL             = site_url('/Dashboard'); 
     $btnText            = 'Dashboard';
 }
-$totalActiveUsers       = $reporting['totalActiveUsers']; 
-$totalWalletsCreated    = $reporting['totalWalletsCreated']; 
-$totalTradesTracked     = $reporting['totalTradesTracked']; 
-$totalActivePartners    = $reporting['totalActivePartners']; 
-$totalApprovedAssets    = $reporting['totalApprovedAssets']; 
+$reporting              = is_array($reporting ?? null) ? $reporting : ($_SESSION['reporting'] ?? []);
+$totalActiveUsers       = $reporting['totalActiveUsers'] ?? 0;
+$totalWalletsCreated    = $reporting['totalWalletsCreated'] ?? 0;
+$totalTradesTracked     = $reporting['totalTradesTracked'] ?? 0;
+$totalActivePartners    = $reporting['totalActivePartners'] ?? 0;
+$totalApprovedAssets    = $reporting['totalApprovedAssets'] ?? 0;
 $formData               = array(
     'title'             => $title,
     'registerType'      => $registerType,

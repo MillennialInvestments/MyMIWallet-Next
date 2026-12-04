@@ -1,4 +1,7 @@
 <?php
+$uri = $uri ?? service('uri');
+$cuID = $cuID ?? 0;
+$beta = $beta ?? 0;
 $registerType = $uri->getSegment(1);
 $title = $registerType === 'Investor' ? 'Register An Investor Account' : 'Register An Investor Account Free!';
 $btnURL = empty($cuID) ? ($beta === 0 ? site_url('/Free/register') : site_url('/Beta/register')) : site_url('/Dashboard');
