@@ -793,12 +793,11 @@ class InvestmentModel extends Model
             return false;
         }
 
-        // Update record
-        $updateResult = $this->update($id, $data);
-        if (!$updateResult) {
+        // Update record (once; this used to run the same update twice)
+        $result = $this->update($id, $data);
+        if (!$result) {
             log_message('error', 'InvestmentModel - Update failed: ' . print_r($this->errors(), true));
         }
-        $result = $this->update($id, $data);
     
         if ($result) {
             // Clear related cache

@@ -35,21 +35,21 @@ class NewsAndUpdates extends UserController
     public function index()
     {
         $uri = $this->request->getUri();
-        $content = view('Modules\Blog\Views\NewsAndUpdates\index', $this->getViewFileData($uri));
+        $content = view('App\Modules\Blog\Views\NewsAndUpdates\index', $this->getViewFileData($uri));
         return $this->renderPage('Home', 'Automated', $content);
     }
 
     public function IntegratingWithPlaid()
     {
         $uri = $this->request->getUri();
-        $content = view('Modules\Blog\Views\NewsAndUpdates\Integrating_With_Plaid', $this->getViewFileData($uri));
+        $content = view('App\Modules\Blog\Views\NewsAndUpdates\Integrating_With_Plaid', $this->getViewFileData($uri));
         return $this->renderPage('Home', 'Automated', $content);
     }
 
     public function TheRoadmapToTheFutureOfFinance()
     {
         $uri = $this->request->getUri();
-        $content = view('Modules\Blog\Views\NewsAndUpdates\The_Roadmap_To_The_Future_Of_Finance', $this->getViewFileData($uri));
+        $content = view('App\Modules\Blog\Views\NewsAndUpdates\The_Roadmap_To_The_Future_Of_Finance', $this->getViewFileData($uri));
         return $this->renderPage('Home', 'Automated', $content);
     }
 
@@ -80,7 +80,7 @@ class NewsAndUpdates extends UserController
         $data = array_merge($viewFileData, $siteSettings, [
             // 'addValueHere' => $addValueHere,
         ]);
-        return $this->render('themes/default/layouts/index', $data);
+        return view('themes/public/layouts/index', $data);
     }
 
     private function getViewFileData($uri)

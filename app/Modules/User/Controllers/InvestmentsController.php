@@ -1116,9 +1116,6 @@ class InvestmentsController extends BaseUserController
             return $this->fail('Invalid trade data', 400);
         }
 
-        // Strict ownership scoping: never trust client-supplied user_id
-        $tradeInfo['user_id'] = $userId;
-    
         // Ensure the `id` is used to update an existing record with ownership check
         $result = null;
         if (isset($tradeInfo['id']) && ! empty($tradeInfo['id'])) {
@@ -1131,9 +1128,23 @@ class InvestmentsController extends BaseUserController
                 return $this->failForbidden('You do not have permission to modify this trade.');
             }
 
+            // Cost and gain are computed on the server, never taken from the browser.
+            $normalized = \App\Services\TradePnlService::normalize($tradeInfo, $userId, $existing);
+            if (! $normalized['ok']) {
+                return $this->fail($normalized['error'], 400);
+            }
+            $tradeInfo = $normalized['trade'];
+            unset($tradeInfo['id'], $tradeInfo['total_trade_costs']);
+
             $result = $this->investmentModel->updateTrade($tradeId, $tradeInfo);
             log_message('debug', "Updated trade with ID: {$tradeId}");
         } else {
+            $normalized = \App\Services\TradePnlService::normalize($tradeInfo, $userId);
+            if (! $normalized['ok']) {
+                return $this->fail($normalized['error'], 400);
+            }
+            $tradeInfo = $normalized['trade'];
+            unset($tradeInfo['id']);
             $result = $this->investmentModel->addTrade($tradeInfo);
             log_message('debug', 'Inserted new trade for user {uid}, symbol {sym}', [
                 'uid' => $userId,

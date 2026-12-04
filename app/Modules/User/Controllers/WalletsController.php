@@ -1992,19 +1992,6 @@ class WalletsController extends BaseUserController
                 ->with('error', 'Unable to load wallet/account details.');
         }
     }
-    public function transferFunds(): ResponseInterface|string
-    {
-        if ($blocked = $this->guardWalletFeature()) {
-            return $blocked;
-        }
-
-        $this->data['pageTitle'] = 'Transfer Funds | MyMI Wallet | The Future of Finance';
-
-        $this->commonData();
-
-        return $this->renderTheme('App\\Modules\\User\\Views\\Wallets\\Transfer_Funds', $this->data);
-    }
-
     public function executeSwap(): ResponseInterface
     {
         if ($blocked = $this->guardWalletFeature()) {
@@ -2516,34 +2503,6 @@ class WalletsController extends BaseUserController
         return redirect()->to('/Wallets');
     }
 
-    public function viewTransactionHistory($walletId): ResponseInterface|string
-    {
-        if ($blocked = $this->guardWalletFeature()) {
-            return $blocked;
-        }
-
-        $this->data['pageTitle'] = 'Transaction History | MyMI Wallet';
-        $this->data['transactionHistory'] = $this->resolveWalletService()->getWalletTransactionHistory($walletId);
-
-        $this->commonData();
-
-        return $this->renderTheme('App\\Modules\\User\\Views\\Wallets\\Transaction_History', $this->data);
-    }
-
-    public function auditWallet($walletId): ResponseInterface|string
-    {
-        if ($blocked = $this->guardWalletFeature()) {
-            return $blocked;
-        }
-
-        $this->data['pageTitle'] = 'Audit Wallet | MyMI Wallet';
-        $this->data['auditLog'] = $this->resolveWalletService()->getWalletAuditLog($walletId);
-
-        $this->commonData();
-
-        return $this->renderTheme('App\\Modules\\User\\Views\\Wallets\\Audit_Log', $this->data);
-    }
-
     public function detectFraud($walletId): ResponseInterface|string
     {
         if ($blocked = $this->guardWalletFeature()) {
@@ -2578,16 +2537,29 @@ class WalletsController extends BaseUserController
         ]);
     }
 
+    /**
+     * Monthly statement for one of the member's wallets (owner-only).
+     */
     public function generateStatement($walletId): ResponseInterface|string
     {
         if ($blocked = $this->guardWalletFeature()) {
             return $blocked;
         }
 
-        $statementData = $this->resolveWalletService()->generateWalletStatement($walletId);
+        $month = (string) ($this->request->getGet('month') ?? '');
+        if ($month === '') {
+            $month = date('Y-m');
+        }
+
+        $statement = (new \App\Services\WalletStatementService())
+            ->monthly($this->currentWalletUserId(), (int) $walletId, $month);
+        if ($statement === null) {
+            return redirect()->to(site_url('Wallets'))->with('error', 'That statement is not available.');
+        }
 
         $this->data['pageTitle'] = 'Wallet Statement | MyMI Wallet';
-        $this->data['statement'] = $statementData;
+        $this->data['statement'] = $statement;
+        $this->commonData();
 
         return $this->renderTheme('App\\Modules\\User\\Views\\Wallets\\Wallet_Statement', $this->data);
     }

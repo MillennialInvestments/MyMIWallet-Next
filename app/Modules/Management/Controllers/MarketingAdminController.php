@@ -2211,7 +2211,7 @@ class MarketingAdminController extends BaseAdminController
     public function submitLargeContentForm() {
         $this->data['pageTitle'] = 'MyMI Marketing | Management | MyMI Wallet';
         $this->commonData();
-        $this->renderTheme('ManagementModule\Views\Marketing\resources\standaloneLargeContentForm', $this->data);
+        return $this->renderTheme('ManagementModule\Views\Marketing\resources\standaloneLargeContentForm', $this->data);
     }
     
     public function submitMarketingCampaign() {
@@ -2505,14 +2505,14 @@ class MarketingAdminController extends BaseAdminController
         $this->data['pageTitle'] = 'MyMI Marketing | Management | MyMI Wallet';
         $this->data['platforms_content'] = $platformsContent;
         $this->commonData();
-        $this->renderTheme('ManagementModule\Views\Marketing\resources\standaloneGeneratedContent', $this->data);
+        return $this->renderTheme('ManagementModule\Views\Marketing\resources\standaloneGeneratedContent', $this->data);
     }   
 
     public function viewGeneratedSummaries()
     {
         $this->data['pageTitle'] = 'Generated Summaries';
         $this->data['generatedSummaries'] = $this->marketingModel->getLatestGeneratedSummaries(25);
-        $this->renderTheme('ManagementModule\Views\Marketing\resources\generatedSummaries', $this->data);
+        return $this->renderTheme('ManagementModule\Views\Marketing\resources\generatedSummaries', $this->data);
     }
 
     public function viewGroupedSummaries()

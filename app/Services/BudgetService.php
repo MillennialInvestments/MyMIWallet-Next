@@ -1705,6 +1705,44 @@ class BudgetService
         ];
     }
 
+    /**
+     * Parse a due date strictly: Y-m-d, then m/d/Y, then d/m/Y. A value is
+     * accepted only if it formats back to itself, so overflow is refused.
+     */
+    public static function parseDueDate(string $raw): ?DateTime
+    {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return null;
+        }
+        foreach (['Y-m-d', 'm/d/Y', 'd/m/Y'] as $format) {
+            $parsed = DateTime::createFromFormat('!' . $format, $raw);
+            if ($parsed instanceof DateTime && $parsed->format($format) === $raw) {
+                return $parsed;
+            }
+        }
+        // Accept unpadded month/day (1/5/2026) by normalising to zero-padded form.
+        if (preg_match('#^(\d{1,2})/(\d{1,2})/(\d{4})$#', $raw, $m)) {
+            $padded = sprintf('%02d/%02d/%04d', $m[1], $m[2], $m[3]);
+            if ($padded !== $raw) {
+                return self::parseDueDate($padded);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * $months after $start, on $day of that month, clamped to its last day.
+     */
+    public static function addMonthsKeepingDay(DateTime $start, int $months, int $day): DateTime
+    {
+        $first = (clone $start)->modify('first day of this month')->modify('+' . $months . ' months');
+        $last  = (int) $first->format('t');
+
+        return $first->setDate((int) $first->format('Y'), (int) $first->format('n'), min($day, $last));
+    }
+
     // Repayment schedule calculations for credit accounts
     public function calculateRepaymentSchedules($creditAccounts) {
         if ($this->debug === 1) {
@@ -1719,25 +1757,15 @@ class BudgetService
         }
         
         foreach ($creditAccounts as $account) {
-            // Ensure due_date exists and is valid
-            if (empty($account['due_date']) || !strtotime($account['due_date'])) {
-                log_message('error', 'BudgetService L261 - Missing or invalid due_date for account ID: ' . ($account['id'] ?? 'UNKNOWN'));
-                
-                // Assign fallback due date
+            // Ensure due_date exists and is valid. Strict parsing: an impossible date
+            // such as 25/01/2026 read as m/d/Y used to roll over to 2028-01-01.
+            $dueDate = self::parseDueDate((string) ($account['due_date'] ?? ''));
+            if ($dueDate === null) {
+                log_message('error', 'BudgetService - Missing or invalid due_date for account ID: ' . ($account['id'] ?? 'UNKNOWN'));
                 $dueDate = (new DateTime())->modify('first day of next month')->modify('+14 days');
-                log_message('debug', "BudgetService L261 - Assigned default due_date: " . $dueDate->format('Y-m-d') . " for account ID: " . ($account['id'] ?? 'UNKNOWN'));
-            } else {
-                $dueDate = DateTime::createFromFormat('Y-m-d', $account['due_date']) ?: 
-                           DateTime::createFromFormat('m/d/Y', $account['due_date']) ?: 
-                           DateTime::createFromFormat('d/m/Y', $account['due_date']);
-            
-                if ($dueDate === false) {
-                    log_message('error', 'BudgetService L261 - Invalid due_date format: ' . $account['due_date']);
-                    $dueDate = (new DateTime())->modify('first day of next month')->modify('+14 days');
-                    log_message('debug', "BudgetService L261 - Re-assigned default due_date due to format error: " . $dueDate->format('Y-m-d'));
-                }
-            }            
-    
+            }
+            $anchorDay = (int) $dueDate->format('j');
+
             // Proceed with repayment schedule calculations
             $currentBalance = floatval($account['current_balance']);
             $interestRate = floatval($account['interest_rate']) / 100;
@@ -1763,19 +1791,24 @@ class BudgetService
                 continue;
             }
 
-            while ($currentBalance > 0 && $iterations < $maxMonths) {
-                $dueDate->modify('+1 month'); // Move due date forward
+            while ($currentBalance > 0.005 && $iterations < $maxMonths) {
+                $iterations++;
+                // Keep the account's due day; clamp it in short months (Jan 31 -> Feb 28 -> Mar 31).
+                $paymentDate = self::addMonthsKeepingDay($dueDate, $iterations, $anchorDay);
                 $interest = $currentBalance * $interestRate / 12;
-                $currentBalance = max($currentBalance + $interest - $monthlyPayment, 0);
+                $owed = $currentBalance + $interest;
+                // The last payment is only what is still owed, not a full payment.
+                $payment = min($monthlyPayment, $owed);
+                $currentBalance = max($owed - $payment, 0);
 
                 $repaymentSchedules[] = [
                     'account_id' => $account['id'],
-                    'bank_name' => $account['bank_name'],
-                    'due_date' => $dueDate->format('Y-m-d'),
-                    'payment_due' => $monthlyPayment,
+                    'bank_name' => $account['bank_name'] ?? '',
+                    'due_date' => $paymentDate->format('Y-m-d'),
+                    'payment_due' => round($payment, 2),
+                    'interest' => round($interest, 2),
                     'remaining_balance' => round($currentBalance, 2),
                 ];
-                $iterations++;
             }
         }
     
