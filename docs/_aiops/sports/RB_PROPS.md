@@ -140,13 +140,14 @@ Migration: `2026-12-04-000100_AddPredictionMarketSourceFields` (additive: source
 | --- | --- | --- | --- |
 | NBA | balldontlie.io | `BALLDONTLIE_API_KEY` | Player box scores from the last 30 days, and defense ranks from what opponents scored. Game stats need balldontlie's paid plan; the free plan fails with a clear reason and keeps the old data. |
 | Soccer | football-data.org | `FOOTBALL_DATA_API_KEY` | Premier League and Champions League: team form from finished matches, fixtures for the next 14 days. No xG on this feed, so the page labels the columns "Goals". |
-| College | CollegeFootballData.com | `CFBD_API_KEY` | FBS SP+ ratings and the latest AP rank. College basketball stays demo. |
+| College football | CollegeFootballData.com | `CFBD_API_KEY` | FBS SP+ ratings and the latest AP rank. |
+| College basketball (`--league=ncaab`) | CollegeBasketballData.com | same `CFBD_API_KEY` | Division I adjusted offense, defense and net ratings (per 100 possessions), pace, and the latest AP rank. Season is the ending year (2025-26 is 2026). |
 
 Each run is recorded in `bf_sports_feed_runs` (migration `2026-12-04-000300_CreateSportsFeedRunsTable`), which decides whether a tab shows its source line or the demo banner. Run one by hand with `php spark sports:leagues --league=nba|soccer|college`.
 
 ### API-Sports is the primary source (Tim's choice, 2026-12-04)
 
-When `API_SPORTS_KEY` is set, `sports:leagues` loads NBA, soccer and college football from API-Sports (`ApiSportsLeagueImporter`). The dedicated keys above are only used when it is not set. The free API-Sports plan allows 100 requests a day per sport, and the imports stay well under that:
+The dedicated keys above are used first. API-Sports (`API_SPORTS_KEY`, `ApiSportsLeagueImporter`) is only a fallback for a league whose own key is not set, because the free API-Sports plan only covers older seasons (2022 to 2024). The free plan allows 100 requests a day per sport, and the imports stay well under that:
 
 | League | Requests per run | What it loads |
 | --- | --- | --- |

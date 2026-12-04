@@ -142,20 +142,18 @@ final class KeyedLeagueImporterTest extends CIUnitTestCase
         $svc->ensureSoccerSampleData();
         $teams = array_map(static fn ($i) => ['tla' => sprintf('S%02d', $i), 'shortName' => 'Club ' . $i], range(1, 20));
         $routes = static function (string $url) use ($teams): array {
-            if (str_contains($url, 'status=FINISHED')) {
+            if (str_ends_with($url, '/matches')) {
                 $m = [];
                 for ($i = 0; $i < 20; $i += 2) {
-                    $m[] = ['homeTeam' => $teams[$i], 'awayTeam' => $teams[$i + 1], 'score' => ['fullTime' => ['home' => 3, 'away' => 0]]];
-                    $m[] = ['homeTeam' => $teams[$i + 1], 'awayTeam' => $teams[$i], 'score' => ['fullTime' => ['home' => 1, 'away' => 1]]];
+                    $m[] = ['homeTeam' => $teams[$i], 'awayTeam' => $teams[$i + 1], 'status' => 'FINISHED', 'score' => ['fullTime' => ['home' => 3, 'away' => 0]]];
+                    $m[] = ['homeTeam' => $teams[$i + 1], 'awayTeam' => $teams[$i], 'status' => 'FINISHED', 'score' => ['fullTime' => ['home' => 1, 'away' => 1]]];
                 }
+                $m[] = ['homeTeam' => $teams[0], 'awayTeam' => $teams[2], 'utcDate' => gmdate('Y-m-d\TH:i:s\Z', time() + 86400), 'status' => 'TIMED'];
+                // Too far ahead, and postponed: both left out.
+                $m[] = ['homeTeam' => $teams[1], 'awayTeam' => $teams[3], 'utcDate' => gmdate('Y-m-d\TH:i:s\Z', time() + 40 * 86400), 'status' => 'SCHEDULED'];
+                $m[] = ['homeTeam' => $teams[4], 'awayTeam' => $teams[5], 'utcDate' => gmdate('Y-m-d\TH:i:s\Z', time() + 86400), 'status' => 'POSTPONED'];
 
                 return ['matches' => $m];
-            }
-            if (str_contains($url, 'dateFrom=')) {
-                return ['matches' => [
-                    ['homeTeam' => $teams[0], 'awayTeam' => $teams[2], 'utcDate' => gmdate('Y-m-d\TH:i:s\Z', time() + 86400), 'status' => 'TIMED'],
-                    ['homeTeam' => $teams[1], 'awayTeam' => $teams[3], 'utcDate' => gmdate('Y-m-d\TH:i:s\Z', time() - 3600), 'status' => 'FINISHED'],
-                ]];
             }
             throw new \RuntimeException('unexpected ' . $url);
         };
@@ -164,6 +162,7 @@ final class KeyedLeagueImporterTest extends CIUnitTestCase
         $this->assertSame('PASS', $r['status']);
         $this->assertSame(['teams' => 20, 'fixtures' => 1], $r['epl']);
         $this->assertSame('k2', $this->calls[0][1]['X-Auth-Token']);
+        $this->assertCount(2, $this->calls); // one call per competition
 
         $s01 = Database::connect()->table(SportsPropsService::T_SOCCER_STATS)->where('league', 'EPL')->where('team', 'S01')->get()->getRowArray();
         $this->assertEqualsWithDelta(2.0, (float) $s01['goals_for_pg'], 0.001);   // (3 + 1) / 2
@@ -210,6 +209,54 @@ final class KeyedLeagueImporterTest extends CIUnitTestCase
         $this->assertNotEmpty($svc->listCollegeTeams('NCAAB'));
         $this->assertFalse($svc->leagueSource('NCAAF')['is_demo']);
         $this->assertTrue($svc->leagueSource('NCAAB')['is_demo']);
+    }
+
+    public function testCollegeBasketballImportKeepsFootballAndUsesLatestApPoll(): void
+    {
+        $svc = new SportsPropsService(Database::connect());
+        $svc->ensureCollegeSampleData();
+        $footballBefore = count($svc->listCollegeTeams('NCAAF'));
+        $schools = array_map(static fn ($i) => 'Hoops ' . $i, range(1, 120));
+        $routes = static function (string $url) use ($schools): array {
+            if (str_contains($url, 'collegebasketballdata.com/teams?season=2026')) {
+                return array_map(static fn ($s, $i) => ['id' => $i, 'school' => $s, 'abbreviation' => 'B' . $i, 'mascot' => 'Hawks'], $schools, array_keys($schools));
+            }
+            if (str_contains($url, 'collegebasketballdata.com/rankings?season=2026')) {
+                return [
+                    ['week' => 2, 'pollType' => 'AP Top 25', 'team' => 'Hoops 9', 'ranking' => 1],
+                    ['week' => 5, 'pollType' => 'AP Top 25', 'team' => 'Hoops 3', 'ranking' => 1],
+                    ['week' => 5, 'pollType' => 'Coaches Poll', 'team' => 'Hoops 7', 'ranking' => 1],
+                ];
+            }
+            if (str_contains($url, 'collegebasketballdata.com/stats/team/season')) {
+                return [['team' => 'Hoops 1', 'pace' => 72.34]];
+            }
+            if (str_contains($url, 'collegebasketballdata.com/ratings/adjusted?season=2026')) {
+                return array_map(static fn ($s, $i) => ['team' => $s, 'conference' => 'Big East', 'offensiveRating' => 115.25, 'defensiveRating' => 95.5, 'netRating' => 25 - $i / 10], $schools, array_keys($schools));
+            }
+            throw new \RuntimeException('unexpected ' . $url);
+        };
+
+        $r = $this->importer($routes)->importCollegeBasketball(2026);
+        $this->assertSame('PASS', $r['status']);
+        $this->assertSame(120, $r['teams']);
+        $this->assertSame(1, $r['ap_ranked']);
+        $this->assertSame('Bearer k3', $this->calls[0][1]['Authorization']);
+        $top = $svc->listCollegeTeams('NCAAB')[0];
+        $this->assertSame('Hoops 1 Hawks', $top['team_name']);
+        $this->assertEqualsWithDelta(72.3, (float) $top['tempo_pace'], 0.01);
+        $three = Database::connect()->table(SportsPropsService::T_COLLEGE_TEAMS)->where('team', 'B2')->get()->getRowArray();
+        $this->assertSame(1, (int) $three['ap_rank']); // latest AP week, not the coaches poll
+        $this->assertSame(0, Database::connect()->table(SportsPropsService::T_COLLEGE_TEAMS)->where('team', 'UCONN')->countAllResults()); // demo rows gone
+        $this->assertCount($footballBefore, $svc->listCollegeTeams('NCAAF'));
+        $this->assertFalse($svc->leagueSource('NCAAB')['is_demo']);
+        $this->assertTrue($svc->leagueSource('NCAAF')['is_demo']);
+    }
+
+    public function testCollegeBasketballSeasonIsTheEndingYear(): void
+    {
+        $this->assertSame(2026, KeyedLeagueImporter::cbbSeason(gmmktime(0, 0, 0, 12, 4, 2025)));
+        $this->assertSame(2026, KeyedLeagueImporter::cbbSeason(gmmktime(0, 0, 0, 3, 20, 2026)));
     }
 
     /** Import before anyone opened the college page: basketball still gets its demo rows. */
