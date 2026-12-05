@@ -77,7 +77,11 @@ final class OpsStatusServiceTest extends CIUnitTestCase
             'job' => 'ops.health.check', 'status' => 'degraded', 'finished_at' => gmdate('Y-m-d\TH:i:s\Z', $this->now - 7200),
         ]));
         file_put_contents($this->dir . '/root/docs/_aiops/gaps/doc-coverage.csv',
-            "module,file_path,file_type,suggested_doc_path,priority,confidence_score\nAPIs,a.php,Controller,docs/a.md,high,0.9\nX,b.php,Model,docs/b.md,low,0.5\n");
+            "module,file_path,file_type,suggested_doc_path,priority,confidence_score\nAPIs,a.php,Controller,docs/a.md,high,0.9\nX,b.php,Model,docs/b.md,low,0.5\n"
+            . "Done,c.php,Model,docs/c.md,high,0.9\nGone,missing.php,Model,docs/d.md,high,0.9\n");
+        foreach (['a.php', 'b.php', 'c.php', 'docs/c.md'] as $f) {
+            file_put_contents($this->dir . '/root/' . $f, 'x');
+        }
 
         $s = $this->service(false)->snapshot();
         $this->assertFalse($s['db']['ok']);

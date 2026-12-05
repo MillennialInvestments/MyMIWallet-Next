@@ -249,12 +249,22 @@ class OpsJobRegistry
         ];
     }
 
+    /**
+     * Groups the last 24 hours of ERROR/WARNING lines by fingerprint. The report
+     * was 5.6 MB on 2026-12-05: emergency.log is append-only JSON, so every line
+     * since July was re-read (the file's mtime is always recent) and each line's
+     * own timestamp kept it from grouping. Now lines older than the window are
+     * skipped, fingerprints drop timestamps/ids/numbers, and the report keeps the
+     * top groups with one short example each.
+     */
     protected function handleLogsTriageDaily(array $payload = []): array
     {
-        $logsDir = rtrim(WRITEPATH, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'logs';
-        $cutoff  = time() - 86400;
-        $results = [];
-        $grouped = [];
+        $logsDir   = rtrim((string) ($payload['logs_dir'] ?? WRITEPATH . 'logs'), DIRECTORY_SEPARATOR);
+        $now       = (int) ($payload['now'] ?? time());
+        $cutoff    = $now - 86400;
+        $maxGroups = (int) ($payload['max_groups'] ?? 40);
+        $results   = [];
+        $grouped   = [];
 
         if (! is_dir($logsDir)) {
             return [
@@ -269,36 +279,40 @@ class OpsJobRegistry
             if ((int) filemtime($file) < $cutoff) {
                 continue;
             }
-            $entries = $this->scanLogFile($file, ['error', 'warning']);
-            foreach ($entries as $entry) {
-                $normalized = $this->normalizeMessage($entry['line']);
-                if (! isset($grouped[$normalized])) {
-                    $grouped[$normalized] = [
-                        'count'      => 0,
-                        'examples'   => [],
-                        'last_seen'  => $entry['timestamp'] ?? null,
-                        'severity'   => $entry['severity'],
+            $hits = 0;
+            foreach ($this->scanLogFile($file, ['error', 'warning', 'critical', 'emergency']) as $entry) {
+                $ts = self::lineTime($entry['line']);
+                if ($ts !== null && $ts < $cutoff) {
+                    continue;
+                }
+                $hits++;
+                $fp = self::fingerprint($entry['line']);
+                if (! isset($grouped[$fp])) {
+                    $grouped[$fp] = [
+                        'fingerprint' => substr(sha1($fp), 0, 12),
+                        'count'       => 0,
+                        'severity'    => $entry['severity'],
+                        'file'        => basename($file),
+                        'example'     => mb_substr($entry['line'], 0, 300),
+                        'last_seen'   => null,
                     ];
                 }
-                $grouped[$normalized]['count']++;
-                $grouped[$normalized]['examples'][] = [
-                    'file' => basename($file),
-                    'line' => $entry['line'],
-                ];
-                $grouped[$normalized]['last_seen'] = $entry['timestamp'] ?? $grouped[$normalized]['last_seen'];
+                $grouped[$fp]['count']++;
+                $grouped[$fp]['last_seen'] = $ts !== null ? gmdate('c', $ts) : $grouped[$fp]['last_seen'];
             }
-            $results[] = [
-                'file'     => basename($file),
-                'hits'     => count($entries),
-                'examples' => array_slice($entries, 0, 5),
-            ];
+            $results[] = ['file' => basename($file), 'hits' => $hits];
         }
 
+        uasort($grouped, static fn (array $a, array $b): int => $b['count'] <=> $a['count']);
+        $totalGroups = count($grouped);
+        $top = array_slice($grouped, 0, $maxGroups, true);
+
         $markdown  = "# Daily Log Triage\n\n";
-        $markdown .= "Generated at " . date('c') . "\n\n";
-        $markdown .= "## Summary\n";
-        foreach ($grouped as $message => $meta) {
-            $markdown .= "- **{$meta['severity']}** ×{$meta['count']} — {$message}\n";
+        $markdown .= "Generated at " . date('c') . " (window: last 24h)\n";
+        $markdown .= "Release: " . (self::releaseRevision() ?? 'unknown') . "\n\n";
+        $markdown .= "## Top groups ({$totalGroups} total, showing " . count($top) . ")\n";
+        foreach ($top as $fp => $meta) {
+            $markdown .= "- **{$meta['severity']}** ×{$meta['count']} `{$meta['fingerprint']}` — " . mb_substr($fp, 0, 200) . "\n";
         }
         if ($grouped === []) {
             $markdown .= "- No ERROR or WARNING entries in the last 24h\n";
@@ -306,18 +320,72 @@ class OpsJobRegistry
 
         $markdown .= "\n## File Coverage\n";
         foreach ($results as $row) {
-            $markdown .= "- {$row['file']}: {$row['hits']} hits\n";
+            if ($row['hits'] > 0) {
+                $markdown .= "- {$row['file']}: {$row['hits']} hits\n";
+            }
         }
 
         $reportPath = (new OpsReportWriter())->write('ops.logs.triage_daily', $markdown);
 
         return [
             'status'          => 'ok',
+            'message'         => 'groups=' . $totalGroups,
+            'total'           => array_sum(array_column($grouped, 'count')),
+            'count'           => $totalGroups,
             'files_scanned'   => array_column($results, 'file'),
-            'grouped'         => $grouped,
+            'grouped'         => array_values($top),
             'report_markdown' => $markdown,
             'report_path'     => $reportPath,
         ];
+    }
+
+    /**
+     * The deployed release's source SHA (first 12 of ROOTPATH/REVISION), so every
+     * report says which release it judged. Null outside a release.
+     */
+    public static function releaseRevision(?string $root = null): ?string
+    {
+        $raw = @file_get_contents(rtrim($root ?? ROOTPATH, '/\\') . '/REVISION');
+        $sha = is_string($raw) ? strtolower(trim($raw)) : '';
+
+        return preg_match('/^[0-9a-f]{7,40}$/', $sha) === 1 ? substr($sha, 0, 12) : null;
+    }
+
+    /** Unix time of a CodeIgniter text log line or a JSON log line, or null. */
+    public static function lineTime(string $line): ?int
+    {
+        if (preg_match('/(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(Z|[+-]\d{2}:?\d{2})?/', $line, $m) !== 1) {
+            return null;
+        }
+        $t = strtotime($m[1] . ' ' . $m[2] . ($m[3] ?? '') ?: '');
+
+        return $t === false ? null : $t;
+    }
+
+    /**
+     * Stable incident key for a log line: the JSON "message" when there is one,
+     * with timestamps, request ids, hex/uuid tokens, numbers and release paths
+     * replaced, so the same fault on every request groups together.
+     */
+    public static function fingerprint(string $line): string
+    {
+        $msg = $line;
+        if (str_starts_with(ltrim($line), '{')) {
+            $json = json_decode($line, true);
+            if (is_array($json) && isset($json['message']) && is_string($json['message'])) {
+                $msg = strtoupper((string) ($json['level'] ?? '')) . ' ' . $json['message'];
+            }
+        } else {
+            $msg = (string) preg_replace('/^\s*([A-Z]+)\s+-\s+\S+\s+\S+\s+-->\s*/', '$1 ', $msg);
+        }
+        $msg = (string) preg_replace('/\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}\S*/', 'T', $msg);
+        $msg = (string) preg_replace('/\[REQ_ID=[^\]]+\]\s*/', '', $msg);
+        $msg = (string) preg_replace('#/releases/[^/\s]+/#', '/releases/R/', $msg);
+        $msg = (string) preg_replace('/\b[0-9a-f]{8,}\b/i', 'H', $msg);
+        $msg = (string) preg_replace('/\d+/', 'N', $msg);
+        $msg = (string) preg_replace('/\s+/', ' ', $msg);
+
+        return trim(mb_substr($msg, 0, 300));
     }
 
     protected function handleSecurityHeadersScan(array $payload = []): array
@@ -330,51 +398,44 @@ class OpsJobRegistry
         ];
         $required = $payload['required'] ?? [
             'strict-transport-security',
-            'content-security-policy',
             'x-frame-options',
             'x-content-type-options',
             'referrer-policy',
         ];
+        $requiredMode = (string) ($payload['csp_required_mode'] ?? 'report_only');
 
-        $client = $this->httpClient();
+        $client  = $this->httpClient();
         $reports = [];
         foreach ($targets as $target) {
-            $headersFound = [];
-            $statusCode   = null;
-            $error        = null;
+            $headers    = [];
+            $statusCode = null;
+            $error      = null;
             try {
                 $response   = $client->get($target, ['timeout' => 8]);
                 $statusCode = $response->getStatusCode();
-                $headersFound = self::headerMap($response->headers());
+                $headers    = self::headerMap($response->headers());
             } catch (Throwable $e) {
                 $error = $e->getMessage();
             }
-
-            $missing = array_values(array_diff($required, array_keys($headersFound)));
-            $score   = (int) round(((count($required) - count($missing)) / max(count($required), 1)) * 100);
-            $reports[] = [
-                'url'      => $target,
-                'status'   => $statusCode,
-                'missing'  => $missing,
-                'score'    => $score,
-                'error'    => $error,
-            ];
+            $reports[] = self::classifyHeaderScan($target, $statusCode, $headers, $error, $required, $requiredMode);
         }
 
-        $averageScore = count($reports) > 0 ? round(array_sum(array_column($reports, 'score')) / count($reports), 2) : 0.0;
+        $summary = self::summarizeHeaderScan($reports);
+
         $markdown  = "# Security Headers Scan\n\n";
         $markdown .= "- Generated: " . date('c') . "\n";
-        $markdown .= "- Average score: {$averageScore}\n\n";
+        $markdown .= "- Release: " . (self::releaseRevision() ?? 'unknown') . "\n";
+        $markdown .= "- Result: **{$summary['status']}** ({$summary['message']})\n";
+        $markdown .= "- CSP required mode: {$requiredMode}\n\n";
         foreach ($reports as $row) {
-            $status = $row['status'] ? $row['status'] : 'n/a';
             $markdown .= "### {$row['url']}\n";
-            $markdown .= "- Status: {$status}\n";
-            $markdown .= "- Score: {$row['score']} / 100\n";
-            if ($row['missing']) {
-                $markdown .= "- Missing: " . implode(', ', $row['missing']) . "\n";
-            } else {
-                $markdown .= "- All required headers present\n";
-            }
+            $markdown .= "- Transport: " . ($row['transport_ok'] ? 'ok' : 'failed') . "\n";
+            $markdown .= "- HTTP status: " . ($row['status'] ?? 'n/a') . ($row['http_ok'] ? '' : ' (error status)') . "\n";
+            $markdown .= "- CSP: {$row['csp_mode']}" . ($row['csp_ok'] ? '' : " (required: {$requiredMode})") . "\n";
+            $markdown .= $row['missing'] === []
+                ? "- Other required headers: all present\n"
+                : "- Missing: " . implode(', ', $row['missing']) . "\n";
+            $markdown .= "- Verdict: " . ($row['pass'] ? 'PASS' : 'FAIL') . "\n";
             if ($row['error']) {
                 $markdown .= "- Error: {$row['error']}\n";
             }
@@ -383,12 +444,69 @@ class OpsJobRegistry
 
         $reportPath = (new OpsReportWriter())->write('ops.security.headers_scan', $markdown);
 
-        return [
-            'status'          => $averageScore >= 80 ? 'ok' : 'attention',
+        return $summary + [
+            'release'         => self::releaseRevision(),
             'reports'         => $reports,
-            'average_score'   => $averageScore,
             'report_markdown' => $markdown,
             'report_path'     => $reportPath,
+        ];
+    }
+
+    /**
+     * @param array<string,string> $headers lower-cased header map
+     * @param list<string>         $required
+     *
+     * @return array<string,mixed>
+     */
+    public static function classifyHeaderScan(string $url, ?int $status, array $headers, ?string $error, array $required, string $requiredMode = 'report_only'): array
+    {
+        $cspMode = isset($headers['content-security-policy'])
+            ? 'enforced'
+            : (isset($headers['content-security-policy-report-only']) ? 'report_only' : 'missing');
+        $cspOk = $requiredMode === 'enforced' ? $cspMode === 'enforced' : $cspMode !== 'missing';
+        $required = array_values(array_diff($required, ['content-security-policy', 'content-security-policy-report-only']));
+        $missing  = array_values(array_diff($required, array_keys($headers)));
+        $transportOk = $error === null && $status !== null;
+        $httpOk = $transportOk && $status < 400;
+
+        return [
+            'url'          => $url,
+            'status'       => $status,
+            'transport_ok' => $transportOk,
+            'http_ok'      => $httpOk,
+            'csp_mode'     => $cspMode,
+            'csp_ok'       => $cspOk,
+            'missing'      => $missing,
+            'pass'         => $httpOk && $cspOk && $missing === [],
+            'error'        => $error,
+        ];
+    }
+
+    /**
+     * @param list<array<string,mixed>> $reports
+     *
+     * @return array{status:string, message:string, total:int, count:int, csp:array<string,int>}
+     */
+    public static function summarizeHeaderScan(array $reports): array
+    {
+        $csp = ['enforced' => 0, 'report_only' => 0, 'missing' => 0];
+        $failing = $transportFailed = 0;
+        foreach ($reports as $row) {
+            $csp[$row['csp_mode']]++;
+            $failing += $row['pass'] ? 0 : 1;
+            $transportFailed += $row['transport_ok'] ? 0 : 1;
+        }
+        $message = sprintf(
+            'failing=%d transport_failed=%d csp_enforced=%d csp_report_only=%d csp_missing=%d',
+            $failing, $transportFailed, $csp['enforced'], $csp['report_only'], $csp['missing']
+        );
+
+        return [
+            'status'  => $failing === 0 ? 'ok' : 'attention',
+            'message' => $message,
+            'total'   => count($reports),
+            'count'   => $failing,
+            'csp'     => $csp,
         ];
     }
 
@@ -449,6 +567,7 @@ class OpsJobRegistry
 
         $markdown  = "# Routes Smoke Test\n\n";
         $markdown .= "- Base URL: {$baseUrl}\n";
+        $markdown .= "- Release: " . (self::releaseRevision() ?? 'unknown') . "\n";
         $markdown .= "- Generated: " . date('c') . "\n\n";
         if ($failures === []) {
             $markdown .= "All routes responded with < 400 status codes.\n";
@@ -463,8 +582,14 @@ class OpsJobRegistry
 
         $reportPath = (new OpsReportWriter())->write('ops.routes.smoke_test', $markdown);
 
+        $transportFailed = count(array_filter($results, static fn(array $row) => $row['status'] === null));
+
         return [
             'status'          => $failures === [] ? 'ok' : 'attention',
+            'message'         => sprintf('failing=%d transport_failed=%d', count($failures), $transportFailed),
+            'release'         => self::releaseRevision(),
+            'total'           => count($results),
+            'count'           => count($failures),
             'results'         => $results,
             'failures'        => $failures,
             'report_markdown' => $markdown,
