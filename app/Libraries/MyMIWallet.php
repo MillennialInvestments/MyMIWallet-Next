@@ -208,8 +208,9 @@ class MyMIWallet {
         $getUtilitySummaries = $this->walletModel->getUtilityAccountsSummary($cuID); // You'll need to define this
     
         // Summaries math - ensure they’re numeric before addition
-        $getWalletSummary = ($getCheckingSummaries['amount'] ?? 0) + ($getCreditSummaries['available_balance'] ?? 0) + ($getSavingSummaries['amount'] ?? 0);
-        $getTotalWalletSummaries = $getWalletSummary + ($getDebtSummaries['amount'] ?? 0) + ($getLoanSummaries['amount'] ?? 0) + ($getUtilitySummaries['amount'] ?? 0);
+        // getSavingsAccountsSummary sums into 'balance'; reading ['amount'] left savings out of the total.
+        $getWalletSummary = (float) ($getCheckingSummaries['amount'] ?? 0) + (float) ($getCreditSummaries['available_balance'] ?? 0) + (float) ($getSavingSummaries['balance'] ?? $getSavingSummaries['amount'] ?? 0);
+        $getTotalWalletSummaries = $getWalletSummary + (float) ($getDebtSummaries['amount'] ?? 0) + (float) ($getLoanSummaries['amount'] ?? 0) + (float) ($getUtilitySummaries['amount'] ?? 0);
     
         $userWalletSummaries = [
             'getCheckingSummaries' => $getCheckingSummaries,

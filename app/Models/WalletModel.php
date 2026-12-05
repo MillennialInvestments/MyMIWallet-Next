@@ -1466,13 +1466,18 @@ class WalletModel extends Model
 
     public function getUtilityAccountsSummary($cuID)
     {
-        return $this->db->table('bf_users_budgeting')
-            ->select('source_type')
-            ->selectSum('net_amount', 'total_utility_amount')
+        // One summed row like the other *Summary methods. Selecting the bare
+        // source_type next to SUM() failed under ONLY_FULL_GROUP_BY, and the
+        // caller reads ['amount'], so utilities never counted toward the total.
+        $result = $this->db->table('bf_users_budgeting')
+            ->selectSum('net_amount', 'amount')
             ->where('created_by', $cuID)
             ->where('status', 1)
             ->like('source_type', 'Utility')
-            ->get()->getResultArray();
+            ->get();
+
+        $row = $result === false ? null : $result->getRowArray();
+        return ['amount' => (float) ($row['amount'] ?? 0)];
     }
 
     public function getWalletInfo($walletID)

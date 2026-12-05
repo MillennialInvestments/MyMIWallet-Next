@@ -2722,6 +2722,69 @@ class WalletsController extends BaseUserController
     }
 
     /**
+     * Wallets/Attach-Account/{type}/{budgetAccountId}/{walletId}: link a budget
+     * (debt) account to one of the user's wallets. GET shows a confirm page,
+     * POST saves. Both ids must belong to the signed-in user.
+     */
+    public function attachAccount($accountType = null, $accountId = null, $walletId = null): ResponseInterface|string
+    {
+        if ($blocked = $this->guardWalletFeature()) {
+            return $blocked;
+        }
+
+        $cuID      = $this->currentWalletUserId();
+        $accountId = (int) $accountId;
+        $walletId  = (int) $walletId;
+        if ($cuID <= 0 || $accountId <= 0 || $walletId <= 0) {
+            return redirect()->to(site_url('Wallets'));
+        }
+
+        $db = db_connect();
+        if (! $db->tableExists('bf_users_budgeting') || ! $db->tableExists('bf_users_wallet')) {
+            return redirect()->to(site_url('Wallets'))->with('error', 'Linking accounts is not available yet.');
+        }
+
+        $account = self::firstRow($db->table('bf_users_budgeting')
+            ->select('id, name, source_type, wallet_id')
+            ->where('id', $accountId)->where('created_by', $cuID)->get(1));
+        $wallet = self::firstRow($db->table('bf_users_wallet')
+            ->select('id, nickname, wallet_type')
+            ->where('id', $walletId)->where('user_id', $cuID)->get(1));
+
+        if ($account === null || $wallet === null) {
+            return redirect()->to(site_url('Wallets'))->with('error', 'That account or wallet was not found.');
+        }
+
+        if (strtolower($this->request->getMethod()) === 'post') {
+            $ok = $db->table('bf_users_budgeting')
+                ->where('id', $accountId)->where('created_by', $cuID)
+                ->update(['wallet_id' => $walletId]);
+
+            return redirect()->to(site_url('Wallets'))->with(
+                $ok ? 'success' : 'error',
+                $ok ? 'Linked ' . ($account['name'] ?? 'account') . ' to ' . ($wallet['nickname'] ?? 'wallet') . '.' : 'Could not link the account. Please try again.'
+            );
+        }
+
+        return view('App\Modules\User\Views\Wallets\AttachConfirm', [
+            'account'     => $account,
+            'wallet'      => $wallet,
+            'accountType' => (string) $accountType,
+        ]);
+    }
+
+    /** @param \CodeIgniter\Database\ResultInterface|false $result */
+    private static function firstRow($result): ?array
+    {
+        if ($result === false) {
+            return null;
+        }
+        $row = $result->getRowArray();
+
+        return is_array($row) ? $row : null;
+    }
+
+    /**
      * GT-FORM-ROUTES-001: Unified wallet management action endpoint.
      */
     public function walletManager(): ResponseInterface|string

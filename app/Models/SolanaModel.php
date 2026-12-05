@@ -632,7 +632,8 @@ class SolanaModel extends Model
 
     public function verifySignature($publicKey, $signature, $message)
     {
-        return true;
+        // Was a stub that always returned true; now a real ed25519 check.
+        return \App\Services\Solana\WalletOwnershipVerifier::verify((string) $publicKey, (string) $signature, (string) $message);
     }
 
     private function sendRequest($method, $params)

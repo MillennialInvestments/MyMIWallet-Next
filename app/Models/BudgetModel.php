@@ -1264,12 +1264,12 @@ class BudgetModel extends ObservedModel
 
     public function getUtilityAccountsSummary($cuID)
     {
-        return $this->select('source_type')
-            ->selectSum('net_amount', 'total_utility_amount')
+        // No bare source_type next to SUM() (ONLY_FULL_GROUP_BY).
+        return $this->selectSum('net_amount', 'total_utility_amount')
             ->where('created_by', $cuID)
             ->where('status', 1)
             ->like('source_type', 'Utility')
-            ->findAll();
+            ->findAll(1);
     }
 
     public function getWalletInfo($walletID) {

@@ -632,7 +632,6 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
 
     // Public Discord help/onboarding endpoints
     $routes->match(['GET', 'POST'], 'Status/(:segment)', 'APIController::status');
-    $routes->match(['GET', 'POST'], 'Investments/getSymbolsByTradeType/(:segment)', 'APIController::getSymbolsByTradeType/$1');
     $routes->get('Investments/getForecastDetails/(:segment)', 'InvestmentsAPIController::getForecastDetails/$1');
     $routes->get('Investments/getConfidenceHeatmap', 'InvestmentsAPIController::getConfidenceHeatmap');
     $routes->get('Investments/getTopConfidenceBySector', 'InvestmentsAPIController::getTopConfidenceBySector');
@@ -981,6 +980,7 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
         $routes->get('getSymbolsByTradeType/(:segment)', 'InvestmentsAPIController::getSymbolsByTradeType/$1');
         $routes->get('getInvestmentData/(:segment)', 'InvestmentsAPIController::getInvestmentData/$1');
         $routes->get('searchTickers', 'InvestmentsAPIController::searchTickers');
+        $routes->get('quote/(:segment)', 'InvestmentsAPIController::quote/$1');
         $routes->get('news',              'InvestmentsAPIController::listNews');
         $routes->get('news/(:num)',       'InvestmentsAPIController::getNews/$1');
         $routes->post('news',             'InvestmentsAPIController::createNews');
