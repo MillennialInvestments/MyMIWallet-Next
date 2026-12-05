@@ -33,6 +33,7 @@ final class CrawlFixViewsResolveTest extends CIUnitTestCase
         yield 'subscribe' => ['BlogModule\Views\Subscribe\index', 'app/Modules/Blog/Controllers/SubscribeController.php'];
         yield 'support tickets' => ['SupportModule\Views\Support\tickets', 'app/Modules/Support/Controllers/SupportTicketController.php'];
         yield 'wallet add fields' => ['UserModule\Views\Wallets\Add\user_fields', 'app/Modules/User/Views/Wallets/Add.php'];
+        yield 'referral overview' => ['UserModule\Views\Referral_Program\My_Referrals\referral_overview', 'app/Modules/User/Views/Referral_Program/My_Referrals.php'];
     }
 
     /**

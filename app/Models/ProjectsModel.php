@@ -262,7 +262,7 @@ class ProjectsModel extends Model
             ->where('user_id', $userId)
             ->get(1);
 
-        return $result === false ? null : $result->getRow();
+        return $result === false ? null : $result->getRowArray();
     }
 
     public function upsertFundInvestorProfile(int $projectId, int $userId, array $data): bool
