@@ -308,7 +308,8 @@ class OpsJobRegistry
         $top = array_slice($grouped, 0, $maxGroups, true);
 
         $markdown  = "# Daily Log Triage\n\n";
-        $markdown .= "Generated at " . date('c') . " (window: last 24h)\n\n";
+        $markdown .= "Generated at " . date('c') . " (window: last 24h)\n";
+        $markdown .= "Release: " . (self::releaseRevision() ?? 'unknown') . "\n\n";
         $markdown .= "## Top groups ({$totalGroups} total, showing " . count($top) . ")\n";
         foreach ($top as $fp => $meta) {
             $markdown .= "- **{$meta['severity']}** ×{$meta['count']} `{$meta['fingerprint']}` — " . mb_substr($fp, 0, 200) . "\n";
@@ -336,6 +337,18 @@ class OpsJobRegistry
             'report_markdown' => $markdown,
             'report_path'     => $reportPath,
         ];
+    }
+
+    /**
+     * The deployed release's source SHA (first 12 of ROOTPATH/REVISION), so every
+     * report says which release it judged. Null outside a release.
+     */
+    public static function releaseRevision(?string $root = null): ?string
+    {
+        $raw = @file_get_contents(rtrim($root ?? ROOTPATH, '/\\') . '/REVISION');
+        $sha = is_string($raw) ? strtolower(trim($raw)) : '';
+
+        return preg_match('/^[0-9a-f]{7,40}$/', $sha) === 1 ? substr($sha, 0, 12) : null;
     }
 
     /** Unix time of a CodeIgniter text log line or a JSON log line, or null. */
@@ -411,6 +424,7 @@ class OpsJobRegistry
 
         $markdown  = "# Security Headers Scan\n\n";
         $markdown .= "- Generated: " . date('c') . "\n";
+        $markdown .= "- Release: " . (self::releaseRevision() ?? 'unknown') . "\n";
         $markdown .= "- Result: **{$summary['status']}** ({$summary['message']})\n";
         $markdown .= "- CSP required mode: {$requiredMode}\n\n";
         foreach ($reports as $row) {
@@ -431,6 +445,7 @@ class OpsJobRegistry
         $reportPath = (new OpsReportWriter())->write('ops.security.headers_scan', $markdown);
 
         return $summary + [
+            'release'         => self::releaseRevision(),
             'reports'         => $reports,
             'report_markdown' => $markdown,
             'report_path'     => $reportPath,
@@ -552,6 +567,7 @@ class OpsJobRegistry
 
         $markdown  = "# Routes Smoke Test\n\n";
         $markdown .= "- Base URL: {$baseUrl}\n";
+        $markdown .= "- Release: " . (self::releaseRevision() ?? 'unknown') . "\n";
         $markdown .= "- Generated: " . date('c') . "\n\n";
         if ($failures === []) {
             $markdown .= "All routes responded with < 400 status codes.\n";
@@ -571,6 +587,7 @@ class OpsJobRegistry
         return [
             'status'          => $failures === [] ? 'ok' : 'attention',
             'message'         => sprintf('failing=%d transport_failed=%d', count($failures), $transportFailed),
+            'release'         => self::releaseRevision(),
             'total'           => count($results),
             'count'           => count($failures),
             'results'         => $results,

@@ -242,6 +242,13 @@ class OpsStatusService
                 continue;
             }
             $row = array_combine($headers, $line);
+            // The CSV is a point-in-time scan. A gap whose doc now exists is closed,
+            // and one whose source file is gone is moot; count only open gaps.
+            $doc = (string) ($row['suggested_doc_path'] ?? '');
+            $src = (string) ($row['file_path'] ?? '');
+            if (($doc !== '' && is_file($this->rootPath . $doc)) || ($src !== '' && ! is_file($this->rootPath . $src))) {
+                continue;
+            }
             $count++;
             if (($row['priority'] ?? '') === 'high') {
                 $high++;

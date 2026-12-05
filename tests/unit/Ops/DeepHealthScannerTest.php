@@ -107,4 +107,16 @@ final class DeepHealthScannerTest extends CIUnitTestCase
         @unlink($dir . '/emergency.log');
         @rmdir($dir);
     }
+
+    public function testReportsNameTheRelease(): void
+    {
+        $dir = sys_get_temp_dir() . '/rel-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        file_put_contents($dir . '/REVISION', "E1D5624153B2ABCDEF\n");
+        $this->assertSame('e1d5624153b2', OpsJobRegistry::releaseRevision($dir));
+        file_put_contents($dir . '/REVISION', "not-a-sha\n");
+        $this->assertNull(OpsJobRegistry::releaseRevision($dir));
+        @unlink($dir . '/REVISION');
+        @rmdir($dir);
+    }
 }
