@@ -48,6 +48,6 @@ class OptionsController extends BaseUserController
         $data['campaigns'] = $campaigns;
         $data['topOpportunities'] = $this->candidateModel->getTopOpportunities(15);
 
-        return $this->renderTheme('Investments/Options_Momentum_Dashboard', $data);
+        return $this->renderTheme('UserModule\Views\Investments\Options_Momentum_Dashboard', $data);
     }
 }

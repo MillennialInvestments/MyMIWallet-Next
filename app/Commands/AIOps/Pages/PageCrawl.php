@@ -74,16 +74,18 @@ class PageCrawl extends SafeBaseCommand
             $status = 0;
             $body   = '';
             $loc    = '';
+            $type   = '';
             try {
                 $resp   = $client->request('GET', $base . $path, $session->requestOptions());
                 $session->absorb($resp);
                 $status = $resp->getStatusCode();
                 $body   = (string) $resp->getBody();
                 $loc    = $resp->getHeaderLine('Location');
+                $type   = $resp->getHeaderLine('Content-Type');
             } catch (\Throwable $e) {
                 $body = $e->getMessage();
             }
-            $c = PageCrawlService::classify($status, $body, $loc);
+            $c = PageCrawlService::classify($status, $body, $loc, $type);
             if ($c['result'] === 'FAIL') {
                 $fail++;
             }

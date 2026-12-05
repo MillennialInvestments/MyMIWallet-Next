@@ -26,7 +26,7 @@ class AuctionsController extends BaseUserController
             'endedLots'     => $this->lotModel->getEndedWithWinners(10),
         ];
 
-        return $this->renderTheme('Auctions/index', $data);
+        return $this->renderTheme('UserModule\Views\Auctions\index', $data);
     }
 
     public function item(int $itemId): ResponseInterface
@@ -49,7 +49,7 @@ class AuctionsController extends BaseUserController
         $item['top_bid']     = $item['top_bid'] ?? null;
         $item['recent_bids'] = $item['recent_bids'] ?? [];
 
-        return $this->renderTheme('Auctions/item', ['item' => $item, 'currentUserId' => $this->cuID]);
+        return $this->renderTheme('UserModule\Views\Auctions\item', ['item' => $item, 'currentUserId' => $this->cuID]);
     }
 
     public function create(): ResponseInterface

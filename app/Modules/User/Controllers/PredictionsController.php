@@ -40,7 +40,7 @@ class PredictionsController extends BaseUserController
             'modeOptions'  => $this->svc()->allowedModes(),
         ];
 
-        return $this->renderTheme('Predictions/markets', $data);
+        return $this->renderTheme('UserModule\Views\Predictions\markets', $data);
     }
 
     public function view($id)
@@ -51,17 +51,7 @@ class PredictionsController extends BaseUserController
             throw PageNotFoundException::forPageNotFound($e->getMessage());
         }
 
-        return $this->renderTheme('Predictions/view', $data);
-    }
-
-    public function portfolio()
-    {
-        return $this->renderTheme('Predictions/portfolio', []);
-    }
-
-    public function settlements()
-    {
-        return $this->renderTheme('Predictions/settlements', []);
+        return $this->renderTheme('UserModule\Views\Predictions\view', $data);
     }
 
     protected function currentUserId(): int

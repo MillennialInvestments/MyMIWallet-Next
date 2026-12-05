@@ -53,8 +53,6 @@ App\Modules\Management\Controllers\MarketingAdminController::test
 App\Modules\Management\Controllers\MarketingAdminController::videoCreator
 App\Modules\Management\Controllers\ReferralsController::index
 App\Modules\Management\Controllers\WalletsAdminController::addUserGoldTasks
-App\Modules\User\Controllers\WalletsController::MyMIWallet
-App\Modules\User\Controllers\WalletsController::accountManager
 App\Modules\User\Controllers\WalletsController::addAccount
 App\Modules\User\Controllers\WalletsController::addDepositFetch
 App\Modules\User\Controllers\WalletsController::addFetch
@@ -62,7 +60,6 @@ App\Modules\User\Controllers\WalletsController::addWithdrawFetch
 App\Modules\User\Controllers\WalletsController::attachAccount
 App\Modules\User\Controllers\WalletsController::coinSwap
 App\Modules\User\Controllers\WalletsController::createBankeAccount
-App\Modules\User\Controllers\WalletsController::featureManager
 App\Modules\User\Controllers\WalletsController::linkAccount
 App\Modules\User\Controllers\WalletsController::linkAccountSuccess
 App\Modules\User\Controllers\WalletsController::purchaseManager

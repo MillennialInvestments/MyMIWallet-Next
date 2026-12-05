@@ -517,8 +517,30 @@ page_crawl() {
     AIOPS_FORM_TEST_LOGIN="staging-tester@staging.invalid" AIOPS_FORM_TEST_PASSWORD="$tester_pw"
   local args=("--base=https://$HOST"); [ -n "$limit" ] && args+=("--limit=$limit")
   say "page crawl on https://$HOST as staging-tester (revision $(cat "$STG_BASE/current/REVISION" 2>/dev/null || echo '?'))"
+  # Remember where the app log ends, so the errors the crawl causes can be listed after it.
+  local logdir="$STG_BASE/shared/writable/logs" log_before="" lines_before=0 rc=0 log_after
+  log_before="$(ls -1t "$logdir"/log-* 2>/dev/null | head -1 || true)"
+  [ -n "$log_before" ] && lines_before="$(wc -l < "$log_before")"
   (cd "$STG_BASE/current" && sudo --preserve-env=AIOPS_FORM_TEST_ALLOWED_HOSTS,AIOPS_FORM_TEST_BASIC_AUTH,AIOPS_FORM_TEST_LOGIN,AIOPS_FORM_TEST_PASSWORD \
-    -u "$fpm_user" php spark aiops:page:crawl "${args[@]}")
+    -u "$fpm_user" php spark aiops:page:crawl "${args[@]}") || rc=$?
+  log_after="$(ls -1t "$logdir"/log-* 2>/dev/null | head -1 || true)"
+  [ -n "$log_after" ] || { echo "no app log found in $logdir"; return "$rc"; }
+  [ "$log_after" = "$log_before" ] || lines_before=0
+  echo "--- errors the app logged during the crawl ($log_after), most frequent first:"
+  tail -n "+$((lines_before + 1))" "$log_after" | crawl_log_summary | head -60
+  return "$rc"
+}
+
+# Reads a CodeIgniter log on stdin; prints "count  LEVEL message  [route]" per distinct error.
+crawl_log_summary() {
+  awk '
+    function flush() { if (m != "") print m r w; m = ""; r = ""; w = "" }
+    /^[A-Z]+ - [0-9-]+ [0-9:]+ --> / { flush() }
+    /^(CRITICAL|ERROR) - / { m = $0; sub(/ - [0-9-]+ [0-9:]+ --> /, " ", m); m = substr(m, 1, 200); next }
+    m != "" && r == "" && /^\[Method: / { r = "  " $0; next }
+    m != "" && w == "" && /^in .* on line [0-9]+/ { w = "  " substr($0, 1, 120); next }
+    END { flush() }
+  ' | sort | uniq -c | sort -rn || true
 }
 
 # Read-only: the tester row and whether the saved password matches it.
