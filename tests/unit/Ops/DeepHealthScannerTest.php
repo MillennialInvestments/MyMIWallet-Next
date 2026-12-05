@@ -66,6 +66,63 @@ final class DeepHealthScannerTest extends CIUnitTestCase
         $this->assertSame('ok', OpsJobRegistry::summarizeHeaderScan([$good])['status']);
     }
 
+    public function testEmptyHeadersAndUnknownPolicyCannotPass(): void
+    {
+        $headers = $this->base();
+        $headers['x-frame-options'] = ' ';
+        $headers['content-security-policy'] = '';
+        $headers['content-security-policy-report-only'] = '';
+        $row = OpsJobRegistry::classifyHeaderScan('u', 200, $headers, null, self::REQ);
+        $this->assertSame('missing', $row['csp_mode']);
+        $this->assertContains('x-frame-options', $row['missing']);
+        $this->assertFalse($row['pass']);
+
+        $valid = $this->base() + ['content-security-policy-report-only' => 'default-src self'];
+        $this->assertFalse(OpsJobRegistry::classifyHeaderScan('u', 200, $valid, null, self::REQ, 'invalid')['pass']);
+        $this->assertFalse(OpsJobRegistry::classifyHeaderScan('u', 101, $valid, null, self::REQ)['pass']);
+        $this->assertSame('attention', OpsJobRegistry::summarizeHeaderScan([])['status']);
+    }
+
+    public function testHttpScansRequireCertificateVerificationAndRejectEmptyTargets(): void
+    {
+        $registry = new class extends OpsJobRegistry {
+            public array $requests = [];
+
+            protected function httpClient()
+            {
+                return new class($this) {
+                    public function __construct(private $registry) {}
+
+                    public function get(string $url, array $options): object
+                    {
+                        $this->registry->requests[] = $options;
+                        return new class {
+                            public function getStatusCode(): int { return 200; }
+                            public function headers(): array
+                            {
+                                return [
+                                    'Strict-Transport-Security' => 'max-age=31536000',
+                                    'Content-Security-Policy-Report-Only' => 'default-src self',
+                                    'X-Frame-Options' => 'SAMEORIGIN',
+                                    'X-Content-Type-Options' => 'nosniff',
+                                    'Referrer-Policy' => 'no-referrer',
+                                ];
+                            }
+                        };
+                    }
+                };
+            }
+        };
+
+        $this->assertSame('ok', $registry->dispatch('ops.routes.smoke_test', ['routes' => ['/']])['status']);
+        $this->assertSame('ok', $registry->dispatch('ops.security.headers_scan', ['targets' => ['https://example.test/']])['status']);
+        $this->assertSame([true, true], array_column($registry->requests, 'verify'));
+
+        $this->assertSame('attention', $registry->dispatch('ops.routes.smoke_test', ['routes' => []])['status']);
+        $this->assertSame('attention', $registry->dispatch('ops.security.headers_scan', ['targets' => []])['status']);
+        $this->assertCount(2, $registry->requests);
+    }
+
     public function testFingerprintGroupsRepeatsAndDropsVolatileParts(): void
     {
         $a = '{"timestamp":"2026-12-04T19:25:26+00:00","message":"BOOT FAILURE: Undefined variable $reporting","context":{"trace":"x"}}';
