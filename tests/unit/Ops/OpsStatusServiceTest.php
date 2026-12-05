@@ -89,6 +89,39 @@ final class OpsStatusServiceTest extends CIUnitTestCase
         $this->assertSame(2.0, $s['jobs'][0]['hours_since']);
         $this->assertSame(['count' => 2, 'high' => 1, 'top' => [['module' => 'APIs', 'doc' => 'docs/a.md']]], $s['docs_gaps']);
     }
+    public function testReleaseEvidenceSeparatesCurrentStaleAndLegacyReceipts(): void
+    {
+        $current = str_repeat('a', 40);
+        $older = str_repeat('b', 40);
+        file_put_contents($this->dir . '/root/REVISION', $current . "\n");
+        foreach ([
+            'ops.health.check' => $current,
+            'ops.logs.triage_daily' => $older,
+            'ops.routes.smoke_test' => substr($current, 0, 12),
+            'ops.security.headers_scan' => null,
+        ] as $job => $revision) {
+            $row = ['job' => $job, 'status' => 'ok', 'finished_at' => gmdate('c', $this->now)];
+            if ($revision !== null) {
+                $row['runner_revision'] = $revision;
+            }
+            file_put_contents($this->dir . '/writable/ops/last-run/' . $job . '.json', json_encode($row));
+        }
+
+        $s = $this->service()->snapshot();
+        $this->assertSame($current, $s['source_sha']);
+        $this->assertSame(substr($current, 0, 12), $s['revision']);
+        $this->assertSame(['current', 'stale', 'unknown', 'unknown', 'unknown'], array_column($s['jobs'], 'runner_revision_state'));
+        $this->assertSame($older, $s['jobs'][1]['runner_revision']);
+        $this->assertSame('ok', $s['jobs'][1]['last_status']);
+        $this->assertNull($s['jobs'][2]['runner_revision']);
+        $this->assertNull($s['jobs'][4]['last_status']);
+
+        file_put_contents($this->dir . '/root/REVISION', substr($current, 0, 12));
+        $s = $this->service()->snapshot();
+        $this->assertNull($s['source_sha']);
+        $this->assertSame(['unknown', 'unknown', 'unknown', 'unknown', 'unknown'], array_column($s['jobs'], 'runner_revision_state'));
+    }
+
     public function testRollingHourCrossesMidnightButDailyCountsStayToday(): void
     {
         $this->now = strtotime('2026-11-24 00:05:00');
