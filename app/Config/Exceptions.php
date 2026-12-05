@@ -148,15 +148,18 @@ class Exceptions extends BaseConfig
                 'ref' => $request->getHeaderLine('Referer') ?: 'none',
             ]);
 
-            try {
-                $router = service('router');
-                if (method_exists($router, 'getRoutes')) {
-                    log_message('debug', '[ROUTE_COLLECTION] ' . json_encode($router->getRoutes()));
-                }
-            } catch (\Throwable $routeException) {
-                log_message('error', '[ROUTE_COLLECTION_ERROR] ' . $routeException->getMessage());
-            }
+            // The whole route collection used to be dumped here at debug level on
+            // every 404 (about 2,200 routes per miss); the [404_ROUTE] line in the
+            // 404 override already records the path and its classification.
         }
+
+        // Error pages skip after-filters, so add the security headers here.
+        try {
+            \App\Filters\SecurityHeadersFilter::apply(service('request'), service('response'));
+        } catch (\Throwable $headerException) {
+            // Never let header code mask the original error.
+        }
+
         $handler = new ExceptionHandler($this);
 
         if (ENVIRONMENT === 'development') {

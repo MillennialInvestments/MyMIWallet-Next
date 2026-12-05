@@ -81,6 +81,32 @@ class Filters extends BaseConfig
         'requestLifecycle' => \App\Filters\RequestLifecycleLogger::class,
         'botBlocker'    => \App\Filters\BotBlocker::class,
         'domainfilter' => \App\Filters\DomainFilter::class,
+        // Framework filters for $required below (same classes CodeIgniter's base config uses).
+        'forcehttps'    => \CodeIgniter\Filters\ForceHTTPS::class,
+        'pagecache'     => \CodeIgniter\Filters\PageCache::class,
+        'performance'   => \CodeIgniter\Filters\PerformanceMetrics::class,
+    ];
+
+    /**
+     * Required filters run for every response, including redirects returned by a
+     * before filter (login/authcheck), the 404 override and cached pages, which
+     * skip the global after filters. The framework defaults are kept; the only
+     * addition is securityHeaders (2026-12-05: guest redirects and 404 pages
+     * went out without any security headers).
+     *
+     * @var array{before: list<string>, after: list<string>}
+     */
+    public array $required = [
+        'before' => [
+            'forcehttps',
+            'pagecache',
+        ],
+        'after' => [
+            'securityHeaders',
+            'pagecache',
+            'performance',
+            'toolbar',
+        ],
     ];
 
     /**
@@ -321,8 +347,7 @@ class Filters extends BaseConfig
                 ],
             ],
             // 'csp' => ['except' => ['API/*', 'assets/*']],
-            // GTM-030: security headers + report-only CSP (replaces cspoff).
-            'securityHeaders',
+            // GTM-030 security headers + report-only CSP now run from $required['after'].
             'sessionTracker',
             'requestLifecycle',
             'observability',

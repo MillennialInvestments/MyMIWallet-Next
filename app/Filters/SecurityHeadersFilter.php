@@ -22,6 +22,19 @@ class SecurityHeadersFilter implements FilterInterface
 
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
     {
+        self::apply($request, $response);
+
+        return null;
+    }
+
+    /**
+     * Adds the headers to a response. The filter is registered in
+     * Config\Filters::$required['after'] so redirects from before filters, the
+     * 404 override and cached pages get it; uncaught-exception pages skip every
+     * filter, so Config\Exceptions::handler() calls this directly.
+     */
+    public static function apply(RequestInterface $request, ResponseInterface $response): void
+    {
         $cfg = config(SecurityHeaders::class);
 
         // Keep the framework's own CSP out of the way; this filter owns the header.
@@ -38,12 +51,10 @@ class SecurityHeadersFilter implements FilterInterface
             $response->setHeader('Strict-Transport-Security', $cfg->hsts);
         }
 
-        if ($cfg->cspEnabled && $this->isHtml($response)) {
+        if ($cfg->cspEnabled && self::isHtml($response)) {
             $header = $cfg->cspEnforce ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only';
-            $response->setHeader($header, self::buildPolicy($cfg, $this->nonce()));
+            $response->setHeader($header, self::buildPolicy($cfg, self::nonce()));
         }
-
-        return null;
     }
 
     public static function buildPolicy(SecurityHeaders $cfg, ?string $nonce): string
@@ -69,14 +80,14 @@ class SecurityHeadersFilter implements FilterInterface
         return implode('; ', $parts);
     }
 
-    private function isHtml(ResponseInterface $response): bool
+    private static function isHtml(ResponseInterface $response): bool
     {
         $type = strtolower($response->getHeaderLine('Content-Type'));
 
         return $type === '' || str_contains($type, 'text/html');
     }
 
-    private function nonce(): ?string
+    private static function nonce(): ?string
     {
         try {
             $data = service('renderer')->getData();

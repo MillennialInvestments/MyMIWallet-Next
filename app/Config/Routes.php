@@ -121,10 +121,11 @@ $mymi404Handler = static function () {
         default => 'warning',
     };
 
-    log_message($logLevel, '[404_ROUTE]', [
+    log_message($logLevel, '[404_ROUTE] {classification} {method} {path}', [
         'method' => $method,
         'uri' => current_url(),
-        'path' => $path,
+        // Control characters stripped and length capped: the path is caller input.
+        'path' => mb_substr((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $path), 0, 200),
         'query' => $query,
         'referrer' => $_SERVER['HTTP_REFERER'] ?? null,
         'ip' => $_SERVER['REMOTE_ADDR'] ?? null,
@@ -516,7 +517,9 @@ $routes->group('', ['namespace' => '\App\Modules\User\Controllers', 'filter' => 
     $routes->get('/Account/Billing', 'DashboardController::billing', ['as' => 'billing']);
     $routes->get('/Account/Connected-Accounts', 'DashboardController::connectedAccounts', ['as' => 'connected-accounts']);
     $routes->get('/Account/Notifications', 'DashboardController::notifications', ['as' => 'notifications']);
-    $routes->get('/Account/Security', 'DashboardController::Security', ['as' => 'security']);
+    // Named account-security: the default name of the public 'security' redirect above is
+    // 'security', and CodeIgniter silently drops a later route whose name is already taken.
+    $routes->get('/Account/Security', 'DashboardController::security', ['as' => 'account-security']);
     $routes->get('/Account/Social-Media', 'DashboardController::SocialMedia', ['as' => 'social-media']);
     $routes->get('/Accounts/createLinkToken', 'AccountController::createLinkToken', ['as' => 'create-link-token']);
     $routes->get('/Search', 'SearchController::index');

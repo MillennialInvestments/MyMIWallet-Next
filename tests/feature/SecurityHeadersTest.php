@@ -14,6 +14,14 @@ final class SecurityHeadersTest extends CIUnitTestCase
 {
     use FeatureTestTrait;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Filters elsewhere set JSON on the shared response; start from a clean one
+        // so the HTML-only CSP check sees this test's own page.
+        \Config\Services::resetSingle('response');
+    }
+
     public function testLoginPageHasHeadersAndReportOnlyCsp(): void
     {
         $result = $this->get('login');
@@ -40,5 +48,43 @@ final class SecurityHeadersTest extends CIUnitTestCase
         $body = json_encode(['csp-report' => ['violated-directive' => 'script-src', 'blocked-uri' => 'inline', 'document-uri' => 'https://example.test/login?x=1']]);
         $result = $this->withBody($body)->withHeaders(['Content-Type' => 'application/csp-report'])->post('csp-report');
         $result->assertStatus(204);
+    }
+
+    /** 404 pages come from the 404 override, which skips after-filters. */
+    public function testNotFoundPageCarriesSecurityHeaders(): void
+    {
+        config('App')->indexPage = '';
+        $result   = $this->get('no-such-page-' . bin2hex(random_bytes(3)));
+        $response = $result->response();
+
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
+        $this->assertSame('SAMEORIGIN', $response->getHeaderLine('X-Frame-Options'));
+        $this->assertSame('strict-origin-when-cross-origin', $response->getHeaderLine('Referrer-Policy'));
+        $this->assertStringContainsString("object-src 'none'", $response->getHeaderLine('Content-Security-Policy-Report-Only'));
+    }
+
+    public function testGuestIsRedirectedFromAccountSecurityWithHeaders(): void
+    {
+        config('App')->indexPage = '';
+        $result   = $this->get('Account/Security');
+        $response = $result->response();
+
+        $this->assertTrue($result->isRedirect(), 'guest must be sent to login, not 404/200');
+        $this->assertStringContainsStringIgnoringCase('login', $response->getHeaderLine('Location'));
+        $this->assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
+    }
+
+    public function testEnforceSwitchMovesPolicyToEnforcedHeader(): void
+    {
+        $cfg = config(SecurityHeaders::class);
+        $cfg->cspEnforce = true;
+        try {
+            $response = $this->get('login')->response();
+            $this->assertNotSame('', $response->getHeaderLine('Content-Security-Policy'));
+            $this->assertSame('', $response->getHeaderLine('Content-Security-Policy-Report-Only'));
+        } finally {
+            $cfg->cspEnforce = false;
+        }
     }
 }
