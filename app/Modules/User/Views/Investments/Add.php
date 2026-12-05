@@ -117,7 +117,8 @@ $fieldData = array(
                         <?php if($enableFeatures === true) : ?>
                         <div class="form-group">
                             <label for="symbol_search">Search Symbol</label>
-                            <select class="form-control selectpicker" id="symbol_search" name="symbol_search" data-live-search="true" title="Search Symbol" required></select>
+                            <select class="form-control selectpicker" id="symbol_search" name="symbol_search" data-live-search="true" title="Type a company or ticker"></select>
+                            <small class="form-text text-soft" id="symbol_search_status"></small>
                         </div>
                         <div class="form-group">
                             <label>-- OR MANUALLY ENTER BELOW --</label>
@@ -154,46 +155,64 @@ $(document).ready(function () {
     const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
 
     if (enableFeatures) {
-        async function populateSymbolSearch(selectedType) {
-            const baseUrl = "<?php echo site_url('/API/Investments/getSymbolsByTradeType'); ?>";
-            $.ajax({
-                url: `${baseUrl}/${selectedType}`,
-                type: 'GET',
-                headers: {
-                    'Content-Type': 'application/json',
-                    "X-CSRF-TOKEN": csrfToken, // Include the CSRF token in the headers
-                },
-                success: function (data) {
-                    let options = '<option value="">Search Symbol</option>';
-                    if (data && data.bestMatches) {
-                        data.bestMatches.forEach(match => {
-                            options += `<option value="${match["1. symbol"]}" 
-                                        data-price="${match["price"]}" 
-                                        data-market-cap="${match["market_cap"]}">
-                                        ${match["1. symbol"]} - ${match["2. name"]}
-                                        </option>`;
-                        });
-                    }
-                    $('#symbol_search').html(options).selectpicker('refresh');
-                },
-                error: function (error) {
-                    console.error('Error fetching symbols:', error);
-                }
+        // Search as you type: GET /API/Investments/searchTickers (local ticker table,
+        // then Alpha Vantage). The old getSymbolsByTradeType route had no handler.
+        const searchUrl = "<?= site_url('API/Investments/searchTickers') ?>";
+        const quoteUrl  = "<?= site_url('API/Investments/quote') ?>";
+        const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        let searchTimer = null;
+        let lastQuery = '';
+
+        function renderSymbolOptions(rows) {
+            let options = '';
+            (rows || []).forEach((row) => {
+                const sym = escapeHtml(row.symbol);
+                if (!sym) return;
+                const label = row.name ? `${sym} - ${escapeHtml(row.name)}` : sym;
+                const ex = row.exchange ? ` (${escapeHtml(row.exchange)})` : '';
+                options += `<option value="${sym}">${label}${ex}</option>`;
             });
+            $('#symbol_search').html(options).selectpicker('refresh');
+            $('#symbol_search_status').text(options ? '' : 'No matches. You can type the symbol below.');
         }
 
-        populateSymbolSearch('Stock');
+        function populateSymbolSearch(query) {
+            query = String(query || '').trim();
+            if (query.length < 1 || query === lastQuery) return;
+            lastQuery = query;
+            $('#symbol_search_status').text('Searching...');
+            $.getJSON(searchUrl, { query: query, limit: 15 })
+                .done((res) => renderSymbolOptions(res && res.data))
+                .fail(() => $('#symbol_search_status').text('Search is unavailable right now. You can type the symbol below.'));
+        }
+
+        $(document).on('keyup', '.bootstrap-select .bs-searchbox input', function () {
+            if (!$(this).closest('.bootstrap-select').find('#symbol_search').length) return;
+            const q = $(this).val();
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => populateSymbolSearch(q), 300);
+        });
+
+        function loadQuote(symbol) {
+            if (!symbol) return;
+            $('#symbol_search_status').text(`Getting ${symbol} price...`);
+            $.getJSON(`${quoteUrl}/${encodeURIComponent(symbol)}`)
+                .done((res) => {
+                    if (res && res.price) {
+                        $('#price').val(Number(res.price).toFixed(2)).trigger('input');
+                        $('#symbol_search_status').text(`Last price ${Number(res.price).toFixed(2)}. You can edit it.`);
+                    } else {
+                        $('#symbol_search_status').text('');
+                    }
+                })
+                .fail(() => $('#symbol_search_status').text('No live price found. Enter the price you paid.'));
+        }
 
         $('#symbol_search').on('changed.bs.select', function () {
             const selectedSymbol = $(this).val();
-            const selectedOption = $(this).find(`option[value="${selectedSymbol}"]`);
-            const price = selectedOption.data('price') || '';
-            const marketCap = selectedOption.data('market-cap') || '';
-
+            if (!selectedSymbol) return;
             $('#symbol').val(selectedSymbol);
-            if (price) $('#price').val(price);
-            if (marketCap) $('#market_cap').val(marketCap);
-            $('#price').trigger('input');
+            loadQuote(selectedSymbol);
         });
 
         $('#symbol').on('input', function () {
@@ -213,33 +232,8 @@ $(document).ready(function () {
 
     $('#shares, #price').on('input', window.updateCost);
 
-    async function fetchLiveUpdates(selectedType, symbol) {
-        if (!symbol) return;
-        let baseUrl = "<?php echo site_url('Investments/API/fetchRealTimeData/'); ?>";
-        let apiURL = `${baseUrl}/${selectedType}/${symbol}`;
-        try {
-            const response = await fetch(apiURL);
-            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-            const data = await response.json();
-            console.log('Data fetched successfully:', data);
-            if (data.price) {
-                $('#price').val(data.price).trigger('input');
-            }
-        } catch (error) {
-            console.error('Error fetching live updates:', error);
-        }
-    }
-
-    $('#symbol_search').on('changed.bs.select', function () {
-        const selectedSymbol = $(this).val();
-        fetchLiveUpdates('Stock', selectedSymbol);
-    });
-
     $('#saveNewWallet').click(function () {
         $('#addWalletModal').modal('hide');
-        if (enableFeatures) {
-            populateSymbolSearch('Stock');
-        }
     });
 
     // AJAX form submission with redirect

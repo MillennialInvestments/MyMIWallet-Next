@@ -502,6 +502,51 @@ class SolanaController extends UserController {
         return $this->renderTheme('App\Modules\Exchange\Views\Solana\confirmation', $this->data);
     }
     
+    /**
+     * Exchange/Solana/Wallet/Verify-Ownership: GET shows a one-time message to
+     * sign; POST checks the signature. Proof only: no keys or funds are touched.
+     */
+    public function verifyWalletOwnership()
+    {
+        $cuID = $this->currentUserId();
+        if ($cuID <= 0) {
+            return redirect()->to(site_url('login'));
+        }
+
+        $verifier = \App\Services\Solana\WalletOwnershipVerifier::class;
+        $result   = null;
+
+        if (strtolower($this->request->getMethod()) === 'post') {
+            $challenge = $this->session->get('solana_verify_challenge');
+            $address   = trim((string) $this->request->getPost('address'));
+            $signature = trim((string) $this->request->getPost('signature'));
+            // Single use: a fresh message is issued after every attempt.
+            $this->session->remove('solana_verify_challenge');
+
+            if (! is_array($challenge) || ($challenge['user'] ?? 0) !== $cuID || ($challenge['expires'] ?? 0) < time()) {
+                $result = ['ok' => false, 'message' => 'That message expired. Sign the new one below.'];
+            } elseif ($verifier::verify($address, $signature, (string) $challenge['message'])) {
+                $verified = (array) $this->session->get('solana_verified_addresses');
+                $verified[$address] = gmdate('c');
+                $this->session->set('solana_verified_addresses', $verified);
+                log_message('info', 'Solana ownership verified for user {id}', ['id' => $cuID]);
+                $result = ['ok' => true, 'message' => 'Verified: this account controls ' . $address . '.'];
+            } else {
+                $result = ['ok' => false, 'message' => 'The signature did not match that address and message.'];
+            }
+        }
+
+        $challenge = $verifier::challenge($cuID) + ['user' => $cuID];
+        $this->session->set('solana_verify_challenge', $challenge);
+
+        $this->data['pageTitle'] = 'Solana - Verify Wallet Ownership | MyMI Wallet';
+        $this->commonData();
+        $this->data['challengeMessage'] = $challenge['message'];
+        $this->data['verifyResult']     = $result;
+
+        return $this->renderTheme('ExchangeModule\Views\Solana\verify_ownership', $this->data);
+    }
+
     public function disconnectWallet($walletID = null) {
         $cuID = $this->currentUserId();
         if ($cuID <= 0 || ! is_numeric($walletID ?? $this->request->getPost('wallet_id'))) {

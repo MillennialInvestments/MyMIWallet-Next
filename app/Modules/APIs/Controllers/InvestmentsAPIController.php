@@ -594,6 +594,41 @@ class InvestmentsAPIController extends BaseAPIController
         }
     }
 
+    /**
+     * GET API/Investments/quote/{symbol}: last price for the Add Investment form.
+     * Signed-in users only; one outbound lookup per symbol per minute (cached).
+     */
+    public function quote(string $symbol = '')
+    {
+        if (! $this->auth || ! method_exists($this->auth, 'check') || ! $this->auth->check()) {
+            return $this->failUnauthorized('Sign in to look up prices.');
+        }
+
+        $symbol = strtoupper(trim($symbol));
+        if (! \App\Services\MarketQuoteService::isValidSymbol($symbol)) {
+            return $this->failValidationErrors(['symbol' => 'Enter a valid ticker symbol.']);
+        }
+
+        $cache = \Config\Services::cache();
+        $key   = 'mymi_quote_' . preg_replace('/[^A-Z0-9]/', '_', $symbol);
+        $quote = $cache->get($key);
+        if (! is_array($quote)) {
+            $quote = (new \App\Services\MarketQuoteService())->fetch($symbol) ?? ['price' => null, 'source' => null];
+            $cache->save($key, $quote, 60);
+        }
+
+        if ($quote['price'] === null) {
+            return $this->failNotFound('No price found for ' . $symbol . '.');
+        }
+
+        return $this->respond([
+            'status' => 'success',
+            'symbol' => $symbol,
+            'price'  => (float) $quote['price'],
+            'source' => (string) $quote['source'],
+        ]);
+    }
+
     private function guardAdmin(): ?\CodeIgniter\HTTP\ResponseInterface
     {
         if (! $this->auth || ! method_exists($this->auth, 'check') || ! $this->auth->check()) {

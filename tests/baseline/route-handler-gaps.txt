@@ -2,7 +2,6 @@
 App\Controllers\Api\HealthController::index
 App\Controllers\Ops::opcacheReset
 App\Controllers\ServiceWorker::index
-App\Modules\APIs\Controllers\APIController::getSymbolsByTradeType
 App\Modules\APIs\Controllers\APIController::index
 App\Modules\APIs\Controllers\APIController::status
 App\Modules\APIs\Controllers\AiOpsAPIController::cacheGet
@@ -31,7 +30,6 @@ App\Modules\APIs\Controllers\PredictionsAPIController::settlements
 App\Modules\APIs\Controllers\PredictionsAPIController::view
 App\Modules\APIs\Controllers\SmtpTestController::probe
 App\Modules\APIs\Controllers\WalletsAPIController::addUserGoldTasks
-App\Modules\Exchange\Controllers\SolanaController::verifyWalletOwnership
 App\Modules\Management\Controllers\EmailAdminController::autoScheduleDrafts
 App\Modules\Management\Controllers\EmailAdminController::updateCampaign
 App\Modules\Management\Controllers\EmailQueueController::create
@@ -57,7 +55,6 @@ App\Modules\User\Controllers\WalletsController::addAccount
 App\Modules\User\Controllers\WalletsController::addDepositFetch
 App\Modules\User\Controllers\WalletsController::addFetch
 App\Modules\User\Controllers\WalletsController::addWithdrawFetch
-App\Modules\User\Controllers\WalletsController::attachAccount
 App\Modules\User\Controllers\WalletsController::coinSwap
 App\Modules\User\Controllers\WalletsController::createBankeAccount
 App\Modules\User\Controllers\WalletsController::linkAccount
