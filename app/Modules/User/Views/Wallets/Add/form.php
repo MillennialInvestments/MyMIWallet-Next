@@ -63,7 +63,7 @@ if (addWalletForm) {
 			redirect: "manual",
             });
             const data = await result;
-		    location.href = <?php echo '\'' . site_url('/Wallets/Link-Account/Confirm') . '\'';?>;
+		    location.href = <?php echo '\'' . site_url('Wallets') . '\'';?>;
             console.log(data);
         } catch (err) {
             //If fetch doesn't work, maker 
