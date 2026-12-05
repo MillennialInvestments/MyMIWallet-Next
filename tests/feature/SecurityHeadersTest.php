@@ -67,7 +67,14 @@ final class SecurityHeadersTest extends CIUnitTestCase
     public function testGuestIsRedirectedFromAccountSecurityWithHeaders(): void
     {
         config('App')->indexPage = '';
-        $result   = $this->get('Account/Security');
+        // A guest: other tests can leave a signed-in session or auth mock behind.
+        \Config\Services::injectMock('authentication', new class {
+            public function check(): bool { return false; }
+            public function id() { return null; }
+            public function isLoggedIn(): bool { return false; }
+            public function user() { return null; }
+        });
+        $result   = $this->withSession([])->get('Account/Security');
         $response = $result->response();
 
         $this->assertTrue($result->isRedirect(), 'guest must be sent to login, not 404/200');
