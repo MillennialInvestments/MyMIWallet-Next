@@ -29,10 +29,11 @@ class SupportTicketController extends BaseController
             $tickets = $this->ticketService->getTicketsForUser($currentUserId, 50);
         }
 
-        return view('App\Modules\Support\Views\index', [
-            'pageTitle' => 'Support Tickets',
-            'articles'  => [],
+        return $this->renderTheme('SupportModule\Views\Support\tickets', [
+            'layout'    => $currentUserId > 0 ? 'dashboard' : 'public',
+            'pageTitle' => 'Support Tickets | MyMI Wallet',
             'tickets'   => $tickets,
+            'signedIn'  => $currentUserId > 0,
         ]);
     }
 

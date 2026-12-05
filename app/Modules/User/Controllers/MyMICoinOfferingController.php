@@ -23,7 +23,7 @@ class MyMICoinOfferingController extends UserController
         return $this->service ??= new MyMICoinOfferingService();
     }
 
-    public function index(): string
+    public function index(): ResponseInterface|string
     {
         $userId = (int) ($this->resolveCurrentUserId() ?? 0);
         $service = $this->getService();
@@ -31,14 +31,14 @@ class MyMICoinOfferingController extends UserController
         $offering = $service->getOfferingDetails();
 
         $data = [
-            'title'        => 'MyMI Coin Offering (Reg D 506(c))',
-            'view'         => 'App\Modules\User\Views\MyMICoin\offering',
+            'pageTitle'        => 'MyMI Coin Offering (Reg D 506(c))',
             'user'         => $this->currentUser,
             'isAccredited' => $isAccredited,
             'offering'     => $offering,
         ];
 
-        return view('template/layout', $data);
+        // template/layout never existed; render in the dashboard theme.
+        return $this->renderTheme('UserModule\Views\MyMICoin\offering', $data);
     }
 
     public function interest(): ResponseInterface

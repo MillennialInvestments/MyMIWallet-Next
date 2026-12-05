@@ -41,8 +41,8 @@ $timestamp = time() * 1000; // timestamp in milliseconds
 $cuID					 						= isset($current_user->id) && ! empty($current_user->id) ? $current_user->id : '';
 $cuEmail				 						= isset($current_user->email) && ! empty($current_user->email) ? $current_user->email : '';
 $total_coins									= 115000000;
-$coins_exchanged								= $_SESSION['allSessionData']['userAccount']['coinsExchanged'];
-$open_listing_app								= $_SESSION['allSessionData']['userAccount']['open_listing_app'];
+$coins_exchanged								= $_SESSION['allSessionData']['userAccount']['coinsExchanged'] ?? 0;
+$open_listing_app								= $_SESSION['allSessionData']['userAccount']['open_listing_app'] ?? 0;
 $applicationData								= array(
     'cuID'										=> $cuID,
     'cuEmail'									=> $cuEmail,
@@ -361,7 +361,7 @@ $applicationData								= array(
 							</div>
 							<?php
                                 // $KYCStatus					= $_SESSION['allSessionData']['userAccount']['cuKYC'];
-                                // $open_listing_app			= $_SESSION['allSessionData']['userAccount']['open_listing_app'];
+                                // $open_listing_app			= $_SESSION['allSessionData']['userAccount']['open_listing_app'] ?? 0;
                                 // $getAppInfo 				= $this->exchange_model->get_open_listing_app($cuID, $open_listing_app);
                                 // foreach ($getAppInfo->result_array() as $appInfo) {
                                 //     $status					= $appInfo['status'];

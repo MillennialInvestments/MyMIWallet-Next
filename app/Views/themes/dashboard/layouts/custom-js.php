@@ -1,5 +1,7 @@
 <?php
 // app/Views/themes/dashboard/layouts/custom-js.php
+// Some callers pass $uri as a string (or not at all); use the request's URI then.
+$uri = (isset($uri) && $uri instanceof \CodeIgniter\HTTP\URI) ? $uri : service('request')->getUri();
 $totalSegments = $uri->getTotalSegments();
 $pageURIA = $totalSegments >= 1 ? $uri->getSegment(1) : null;
 $pageURIB = $totalSegments >= 2 ? $uri->getSegment(2) : null;

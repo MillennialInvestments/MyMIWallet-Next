@@ -526,6 +526,8 @@ $routes->group('', ['namespace' => '\App\Modules\User\Controllers', 'filter' => 
     // $routes->get('/Getting-Started', 'Subscribe::index', ['as' => 'getting-started']);
     // MyMI-Wallet had no handler (404); old links land on the wallets page.
     $routes->addRedirect('MyMI-Wallet', 'Wallets', 301);
+    // Wallet-Selection was an unconverted CodeIgniter 3 modal ($this->uri) with no links to it.
+    $routes->addRedirect('Wallets/Wallet-Selection', 'Wallets', 301);
     // $routes->get('/Profile', 'DashboardController::profile', ['as' => 'profile']);
     $routes->get('/Profile/(:segment)', 'DashboardController::profile/$1', ['as' => 'profile']);
     $routes->get('/Performance', 'DashboardController::performance', ['as' => 'performance']);
@@ -2099,9 +2101,10 @@ $routes->get('Announcements', static fn() => redirect()->to(site_url('Blog'), 30
 
 
 // Legacy route compatibility aliases for logged errors
-$routes->group('', ['namespace' => '\App\Modules\Management\Controllers'], static function($routes) {
-    $routes->get('Assets', '\\App\\Modules\\Management\\Controllers\\AssetsAdminController::index', ['filter' => 'login']);
-});
+// /Assets served the admin assets console to any signed-in user (it only had
+// the login filter). Members' "My Assets" links now land on their wallets;
+// admins use Management/Assets, which has the admin role filter.
+$routes->addRedirect('Assets', 'Wallets', 301);
 $routes->group('', ['namespace' => '\App\Modules\ScriptStudio\Controllers'], static function($routes) {
     $routes->get('Marketplace', 'ScriptStudioController::marketplace');
 });
@@ -2111,7 +2114,7 @@ $routes->group('API/Investments', ['namespace' => '\App\Modules\User\Controllers
 });
 
 // Script Studio Module
-$routes->group('ScriptStudio', ['namespace' => '\\App\\Modules\\ScriptStudio\\Controllers'], function($routes) {
+$routes->group('ScriptStudio', ['namespace' => '\\App\\Modules\\ScriptStudio\\Controllers', 'filter' => 'login'], function($routes) {
     $routes->get('/', 'ScriptStudioController::index');
     $routes->get('Marketplace', 'ScriptStudioController::marketplace');
     $routes->get('Create', 'ScriptStudioController::create');
@@ -2279,7 +2282,6 @@ $routes->group('Wallets', ['namespace' => '\App\Modules\User\Controllers', 'filt
     $routes->get('Transfer-Funds', static fn() => redirect()->to(site_url('Wallets')), ['as' => 'wallets.transfer-funds']);
     $routes->get('Statement/(:num)', 'WalletsController::generateStatement/$1', ['as' => 'wallets.statement']);
     $routes->match(['GET', 'POST'], 'Wallet-Generator', 'WalletsController::walletGenerator', ['as' => 'wallets.generator']);
-    $routes->match(['GET', 'POST'], 'Wallet-Selection', '\\App\\Modules\\User\\Controllers\\WalletsController::walletSelection', ['as' => 'wallets.selection']);
     $routes->match(['GET', 'POST'], 'Wallet-Transactions', 'WalletsController::walletTransaction', ['as' => 'wallets.transactions']);
     $routes->match(['GET', 'POST'], 'Wallet-Transaction/(:segment)', 'WalletsController::walletTransaction/$1', ['as' => 'wallets.transactions.segment']);
     $routes->match(['GET', 'POST'], 'Withdraw', 'WalletsController::withdraw', ['as' => 'wallets.withdraw']); // Previously /Wallets/Withdraw-Funds
@@ -2390,7 +2392,7 @@ $routes->group('Knowledgebase', ['namespace' => '\App\Modules\User\Controllers']
 $routes->group('Subscribe', ['namespace' => '\App\Modules\Blog\Controllers'], function($routes) {
     $routes->get('/', 'SubscribeController::index');
     $routes->get('/Daily-Financial-News', 'SubscribeController::index');
-    $routes->match(['GET', 'POST'], 'Submit', 'SubscribeController::submit');
+    $routes->post('Submit', 'SubscribeController::submit'); // POST only: a GET must not subscribe an address
     // Define other routes for 'blog' module
 });
 

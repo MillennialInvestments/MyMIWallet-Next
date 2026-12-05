@@ -307,21 +307,23 @@ class ReferralController extends BaseUserController {
             return $common;
         }
         $this->data['pageTitle'] = 'Share Your Referral Link | MyMI Wallet';
-        $referralLink = base_url('/referral/' . $this->cuID);
-    
-        // Pre-generated messages for social sharing
-        $message = $this->referralService->getPreGeneratedMessages($this->cuID);
-    
+
+        // Sign-ups are credited through register/<referrer code>
+        // (RegistrationAttributionService). The old link, /referral/<user id>,
+        // had no route and exposed the internal user id; the view was missing.
+        $code = (string) ($this->referralService->getUserReferralData($this->cuID)['cuReferrerCode'] ?? '');
+        $referralLink = $code !== '' ? site_url('register/' . rawurlencode($code)) : null;
+        $message = $referralLink === null ? '' : 'I use MyMI Wallet to budget, track my investments and follow the markets. Join me: ' . $referralLink;
+
         $this->data['referralLink'] = $referralLink;
-        $this->data['emailSubject'] = "Join MyMI Wallet Today!";
-        $this->data['emailBody'] = "Hi there,\n\n" . $message . "\n\nBest regards!";
-    
-        // Social media shareable links
-        $this->data['facebookShareLink'] = 'https://www.facebook.com/sharer/sharer.php?u=' . urlencode($referralLink);
-        $this->data['twitterShareLink'] = 'https://twitter.com/intent/tweet?text=' . urlencode($message);
-        $this->data['linkedinShareLink'] = 'https://www.linkedin.com/sharing/share-offsite/?url=' . urlencode($referralLink);
-    
-        return $this->renderTheme('UserModule\Views\Referral_Program/share', $this->data);
+        $this->data['shareMessage'] = $message;
+        $this->data['emailSubject'] = 'Join me on MyMI Wallet';
+        $this->data['emailBody'] = "Hi,\n\n" . $message . "\n";
+        $this->data['facebookShareLink'] = $referralLink === null ? null : 'https://www.facebook.com/sharer/sharer.php?u=' . urlencode($referralLink);
+        $this->data['twitterShareLink'] = $referralLink === null ? null : 'https://twitter.com/intent/tweet?text=' . urlencode($message);
+        $this->data['linkedinShareLink'] = $referralLink === null ? null : 'https://www.linkedin.com/sharing/share-offsite/?url=' . urlencode($referralLink);
+
+        return $this->renderTheme('UserModule\Views\Referral_Program\share', $this->data);
     }
     
     public function sendReferralEmail()
@@ -473,6 +475,8 @@ class ReferralController extends BaseUserController {
     public function My_Referrals() {
         $this->commonData();
         $this->data['pageTitle'] = 'My Referrals | MyMI Wallet';
+        // The view read $_SESSION['allSessionData'], which nothing sets any more.
+        $this->data['userReferralData'] = $this->referralService->getUserReferralData($this->cuID);
         return $this->renderTheme('UserModule\Views\Referral_Program/My_Referrals', $this->data);
     }
 

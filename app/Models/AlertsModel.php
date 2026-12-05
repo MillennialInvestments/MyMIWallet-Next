@@ -1232,7 +1232,9 @@ class AlertsModel extends Model
                 $builder->where('created_on <=', $dates[1]);
             }
         }
-        return $builder->orderBy('created_on', 'DESC')->limit(50)->get()->getResultArray();
+        $result = $builder->orderBy('created_on', 'DESC')->limit(50)->get();
+
+        return $result === false ? [] : $result->getResultArray();
     }
 
     public function getFilingsByTickers(array $tickers): array
@@ -1679,13 +1681,9 @@ class AlertsModel extends Model
 
     public function getUserSubscribedAlerts($userID)
     {
-        return $this->db->table('bf_investment_alert_history')
-            ->where('user_id', $userID)
-            ->where('send_alert', 1)
-            ->orderBy('created_on', 'DESC')
-            ->limit(50)
-            ->get()
-            ->getResultArray();
+        // bf_investment_alert_history has no user_id or send_alert column on
+        // every install; the unguarded query failed and 500'd Alerts/getUserAlerts.
+        return $this->getFilteredUserAlerts([], $userID);
     }
 
     public function getWeeklyTopPerformance(int $limit = 10): array

@@ -78,9 +78,15 @@ class MyMIOnboarding
         return in_array(strtolower($action), $needs, true);
     }
     
+    /** The constructor never built UserModel, so every onboarding call hit null. */
+    private function users(): UserModel
+    {
+        return $this->userModel ??= new UserModel();
+    }
+
     public function checkOnboardingStatus($userId)
     {
-        return $this->userModel->getIncompleteOnboardingSteps($userId);
+        return $this->users()->getIncompleteOnboardingSteps($userId);
     }
 
     // Send random email reminders for incomplete onboarding steps
@@ -89,11 +95,11 @@ class MyMIOnboarding
         $users = $this->db->table('bf_user_onboarding')->get()->getResultArray();
 
         foreach ($users as $user) {
-            $incompleteSteps = $this->userModel->getIncompleteOnboardingSteps($user['user_id']);
+            $incompleteSteps = $this->users()->getIncompleteOnboardingSteps($user['user_id']);
 
             if (!empty($incompleteSteps) && $this->shouldSendReminder($user)) {
                 $this->sendReminderEmail($user['user_id'], $incompleteSteps);
-                $this->userModel->updateOnboardingStep($user['user_id'], 'reminder_last_sent', date('Y-m-d H:i:s'));
+                $this->users()->updateOnboardingStep($user['user_id'], 'reminder_last_sent', date('Y-m-d H:i:s'));
             }
         }
     }
@@ -131,7 +137,7 @@ class MyMIOnboarding
     // Auto-completes a step
     public function completeStep($userId, $step)
     {
-        $this->userModel->updateOnboardingStep($userId, $step, 1);
+        $this->users()->updateOnboardingStep($userId, $step, 1);
     }
 }
 ?>

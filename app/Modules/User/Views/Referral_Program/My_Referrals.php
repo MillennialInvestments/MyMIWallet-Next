@@ -1,14 +1,14 @@
 <?php
-// Access User Libraries
-$userAccount                            = $_SESSION['allSessionData']['userAccount'];   
-$userReferrals                          = $_SESSION['allSessionData']['userReferrals']; 
+// From ReferralService::getUserReferralData() (ReferralController::My_Referrals).
+$userReferrals                          = is_array($userReferralData ?? null) ? $userReferralData : [];
+$userAccount                            = is_array($userAccount ?? null) ? $userAccount : [];
 
-$cuWalletID                             = $userAccount['cuWalletID']; 
-$cuReferrerCode                         = $userAccount['cuReferrerCode']; 
-$getTotalReferrals                      = $userReferrals['getTotalReferrals'];
-$totalReferrals                         = $userReferrals['totalReferrals'];
-$getTotalActiveReferrals                = $userReferrals['getTotalActiveReferrals'];
-$totalActiveReferrals                   = $userReferrals['totalActiveReferrals'];
+$cuWalletID                             = $userReferrals['cuWalletID'] ?? ($userAccount['cuWalletID'] ?? null);
+$cuReferrerCode                         = $userReferrals['cuReferrerCode'] ?? ($userAccount['cuReferrerCode'] ?? null);
+$getTotalReferrals                      = $userReferrals['getTotalReferrals'] ?? [];
+$totalReferrals                         = $userReferrals['totalReferrals'] ?? 0;
+$getTotalActiveReferrals                = $userReferrals['getTotalActiveReferrals'] ?? [];
+$totalActiveReferrals                   = $userReferrals['totalActiveReferrals'] ?? 0;
 // $cuReferrerCode                         = $userAccount['cuReferrerCode'];
 // $this->db->from('users'); 
 // $this->db->where('referral_code', $cuReferrerCode); 

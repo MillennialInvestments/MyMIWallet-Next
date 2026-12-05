@@ -814,12 +814,18 @@ class DashboardController extends BaseUserController
         return $this->renderTheme('App\Modules\User\Views\Dashboard\Account\Billing', $this->data);
     }
 
+    /** MyMIOnboarding was used here but never assigned (500 on onboarding pages). */
+    private function onboardingLibrary(): MyMIOnboarding
+    {
+        return $this->MyMIOnboarding ??= new MyMIOnboarding();
+    }
+
     /**
      * 📌 AJAX: Check Onboarding Status for Pop-up Prompt
      */
     public function checkOnboardingStatus()
     {
-        $incompleteSteps = $this->MyMIOnboarding->checkOnboardingStatus($this->cuID);
+        $incompleteSteps = $this->onboardingLibrary()->checkOnboardingStatus($this->cuID);
         return $this->response->setJSON(['incomplete' => $incompleteSteps]);
     }
 
@@ -833,7 +839,7 @@ class DashboardController extends BaseUserController
             return redirect()->to('/login');
         }
 
-        $this->MyMIOnboarding->completeStep($this->cuID, $step);
+        $this->onboardingLibrary()->completeStep($this->cuID, $step);
         return redirect()->to('/dashboard/onboarding')->with('success', ucfirst(str_replace('_', ' ', $step)) . ' completed.');
     }
 
@@ -1466,7 +1472,7 @@ HTML;
         $this->commonData();
         $this->data['pageTitle'] = 'Complete Your Setup | MyMI Wallet';
 
-        $this->data['incompleteSteps'] = $this->MyMIOnboarding->checkOnboardingStatus($this->cuID);
+        $this->data['incompleteSteps'] = $this->onboardingLibrary()->checkOnboardingStatus($this->cuID);
         return $this->renderTheme('App\Modules\User\Views\Dashboard\Onboarding', $this->data);
     }
 

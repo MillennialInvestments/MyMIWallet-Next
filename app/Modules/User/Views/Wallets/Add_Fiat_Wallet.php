@@ -22,7 +22,7 @@ $fieldData = array(
 	<form class="form-horizontal" id="add_user_fiat_wallet">
 		<fieldset>
 			<?php
-            Template::block('User/Wallets/Add/user_fields', 'User/Wallets/Add/user_fields', $fieldData);
+            Template::block('UserModule\Views\Wallets\Add\user_fields', 'UserModule\Views\Wallets\Add\user_fields', $fieldData);
             ?>
 		</fieldset>
 		<fieldset>

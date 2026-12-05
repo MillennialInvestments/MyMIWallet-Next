@@ -23,16 +23,16 @@ class SwapsController extends UserController
         return $this->swapService ??= new SwapService();
     }
 
-    public function index(): string
+    public function index(): ResponseInterface|string
     {
         $data = [
-            'title'       => 'Decentralized Swaps',
-            'view'        => 'App\Modules\User\Views\Swaps\index',
+            'pageTitle'       => 'Decentralized Swaps',
             'user'        => $this->currentUser,
             'swapsExecute'=> (getenv('SWAPS_EXECUTE') === 'true'),
         ];
 
-        return view('template/layout', $data);
+        // template/layout never existed; render in the dashboard theme.
+        return $this->renderTheme('UserModule\Views\Swaps\index', $data);
     }
 
     public function quote(): ResponseInterface

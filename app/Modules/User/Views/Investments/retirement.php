@@ -116,12 +116,13 @@
                 <div class="card-inner text-center">
                     <h6 class="title">Readiness Score</h6>
                     <div class="mt-3">
-                        <strong class="display-4 <?= $retirementData['readinessScore'] >= 100 ? 'text-success' : 'text-warning'; ?>">
+                        <strong class="display-4 <?= ($retirementData['readinessScore'] ?? 0) >= 100 ? 'text-success' : 'text-warning'; ?>">
                             <?= $retirementData['readinessScore'] ?? 0; ?>                            
-                            <span class="badge badge-<?= $retirementData['readinessScore'] >= 100 ? 'success' : 'warning'; ?>">
+                            <span class="badge badge-<?= ($retirementData['readinessScore'] ?? 0) >= 100 ? 'success' : 'warning'; ?>">
                                 <?= $retirementData['readinessStatus'] ?? 'N/A'; ?>
                             </span>
                         </strong>
+                        <p class="small text-soft mt-2 mb-0"><?= esc($retirementData['readinessMessage'] ?? '') ?></p>
                     </div>
                 </div>
             </div>

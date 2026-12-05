@@ -1262,6 +1262,11 @@ class WalletsController extends BaseUserController
             }
         }
 
+        if ($accountType === null || $accountID === null) {
+            // Wallets/Edit needs a wallet type and id; the bare URL 500'd.
+            return redirect()->to(site_url('Wallets'));
+        }
+
         $this->data['accountID']   = $accountID;
         $this->data['accountType'] = $accountType;
 
@@ -2013,19 +2018,6 @@ class WalletsController extends BaseUserController
         $result = $this->resolveWalletService()->executeSwap($fromToken, $toToken, $amount);
 
         return $this->response->setJSON($result);
-    }
-
-    public function walletSelection(): ResponseInterface|string
-    {
-        if ($blocked = $this->guardWalletFeature()) {
-            return $blocked;
-        }
-
-        $this->data['pageTitle'] = 'Select Wallet | MyMI Wallet | The Future of Finance';
-
-        $this->commonData();
-
-        return $this->renderTheme('App\\Modules\\User\\Views\\Wallets\\Wallet_Selection', $this->data);
     }
 
     public function purchase(): ResponseInterface|string

@@ -23,7 +23,7 @@ class PaperExchangeController extends UserController
         return $this->provider ??= new PaperExchangeProvider();
     }
 
-    public function index(): string
+    public function index(): ResponseInterface|string
     {
         $userId = (int) ($this->resolveCurrentUserId() ?? 0);
         $provider = $this->getProvider();
@@ -31,14 +31,14 @@ class PaperExchangeController extends UserController
         $history = $userId > 0 ? $provider->history($userId, 20) : [];
 
         $data = [
-            'title'    => 'Paper Trading Exchange',
-            'view'     => 'App\Modules\Exchange\Views\Paper\index',
+            'pageTitle'    => 'Paper Trading Exchange',
             'user'     => $this->currentUser,
             'balances' => $balances,
             'history'  => $history,
         ];
 
-        return view('template/layout', $data);
+        // template/layout never existed; render in the dashboard theme.
+        return $this->renderTheme('ExchangeModule\Views\Paper\index', $data);
     }
 
     public function order(): ResponseInterface
