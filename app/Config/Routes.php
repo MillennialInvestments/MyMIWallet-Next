@@ -240,6 +240,12 @@ $routes->setAutoRoute(false);
 
 
 $routes->addRedirect('Home', '/', 301);
+// Admin sidebar/action-center links whose handlers were never written (2026-12-05 route-gap cleanup).
+$routes->addRedirect('Management/Marketing/Blog-Creator', 'Management/Marketing', 302);
+$routes->addRedirect('Management/Marketing/Content/Listing', 'Management/Marketing', 302);
+$routes->addRedirect('Management/Marketing/Video-Creator', 'Management/Marketing', 302);
+$routes->addRedirect('Management/Marketing/fetchEmails', 'Management/Marketing', 302);
+$routes->addRedirect('Management/Marketing/MyMI-Gold/Tasks/Add', 'Management/Marketing', 302);
 $routes->addRedirect('News', 'Blog/News-And-Updates', 301);
 $routes->get('Stock/(:segment)/(:segment)', 'StockController::show/$1/$2');
 // SEO Blog Routes
@@ -249,7 +255,6 @@ $routes->get('blog/(:segment)', 'Blog::post/$1');
 // $routes->get('Dashboard', '\\App\\Modules\\User\\Controllers\\BudgetController::index', ['filter' => 'login']);
 
 // app/Config/Routes.php
-$routes->get('/sw.js', 'ServiceWorker::index');
 $routes->get('/Apex/Referral', 'Home::apexReferral');
 $routes->get('/Apex/Referral/(:segment)', 'Home::apexReferral/$1');
 $routes->get('/Corporate-Earnings', 'Home::corporateEarnings');
@@ -387,13 +392,12 @@ $routes->group('', ['namespace' => 'App\Controllers'], static function($routes) 
     // Health
     $routes->get('health', 'Health::index');     // JSON {"status":"ok",...}
     $routes->get('status', 'Health::status');    // plain "OK"
-    $routes->get('api/health', 'Api\\HealthController::index'); // convenient alias
+    $routes->get('api/health', 'Health::index'); // alias (Api\\HealthController never existed)
     $routes->get('api/admin/chat-usage', 'Api\\AdminChatUsageController::index', ['filter' => 'permission:admin.access']);
     $routes->post('api/aiops/manual-run', 'Api\\AiOpsManualRunController::run', ['filter' => 'permission:admin.access']);
     $routes->get('ops/health', 'OpsHealthController::index', ['filter' => 'permission:admin.access']);
 
     // Ops (protected by X-OPCACHE-RESET header)
-    $routes->get('_ops/opcache-reset', 'Ops::opcacheReset');
 });
 
 // Explicit Solana API smoke-test route for production case-sensitive URLs.
@@ -560,7 +564,6 @@ $routes->group('Advisor', static function($routes) {
 });
 
 $routes->group('API/v1', ['namespace' => '\App\Modules\APIs\Controllers', 'filter' => ['apiToken', 'ratelimit']],  function($routes) {
-    $routes->match(['GET', 'POST'], 'Status', 'APIController::status');
     $routes->get('Health', 'HealthAPIController::index');
     $routes->get('Health/spark', 'HealthAPIController::spark');
     $routes->get('Ops/status', 'OpsAPIController::status');
@@ -575,8 +578,6 @@ $routes->group('API/v1', ['namespace' => '\App\Modules\APIs\Controllers', 'filte
 // route points at APIController, which does not exist, so /API/Status is a 404.
 
 $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  function($routes) {
-    $routes->get('/', 'APIController::index');
-    $routes->match(['GET', 'POST'], '/', 'APIController::index');
     $routes->group('mobile', static function($routes) {
         $routes->post('auth/login', 'MobileAuthController::login', ['filter' => 'ratelimit']);
         $routes->post('auth/register', 'MobileAuthController::register', ['filter' => 'ratelimit']);
@@ -591,7 +592,6 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
         });
     });
     $routes->post('Discord/interactions', 'DiscordAPIController::interactions');
-    $routes->match(['GET', 'POST'], 'Status', 'APIController::status');
     $routes->get('Health', 'HealthAPIController::index');              // /API/Health
     $routes->get('Health/spark', 'HealthAPIController::spark');        // /API/Health/spark
     $routes->get('Ops/status', 'OpsAPIController::status');
@@ -599,7 +599,6 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
     $routes->post('Ops/ingestReport', 'OpsAPIController::ingestReport', ['filter' => 'internalToken']);
     $routes->get('Ops/reports/latest', 'OpsAPIController::latestReport');
     $routes->get('Ops/ingest-metrics', 'OpsAPIController::ingestMetrics', ['filter' => 'internalToken']);
-    $routes->get('Ops/OPcacheReset', 'OpsAPIController::opcacheReset', ['filter' => 'internalToken']); // /API/Ops/OPcacheReset
     $routes->group('AiOps', static function($routes) {
         $routes->get('status', 'AiOpsAPIController::status');
         $routes->post('toggle', 'AiOpsAPIController::toggle');
@@ -607,12 +606,6 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
         $routes->post('receiveResult', 'AiOpsAPIController::receiveResult');
     });
     $routes->group('AIOps', static function($routes) {
-        $routes->get('health', 'AiOpsAPIController::health');
-        $routes->post('policy/check', 'AiOpsAPIController::policyCheck');
-        $routes->post('usage/log', 'AiOpsAPIController::logUsage');
-        $routes->post('cache/store', 'AiOpsAPIController::cacheStore');
-        $routes->get('cache/get', 'AiOpsAPIController::cacheGet');
-        $routes->post('test/policy', 'AiOpsAPIController::testPolicy');
         $routes->post('toggle', 'AiOpsAPIController::toggle', ['filter' => 'permission:admin.access']);
     });
     $routes->post('Alerts/backfillEmailAlerts', 'AlertsAPIController::backfillEmailAlerts', ['filter' => 'internalToken']);
@@ -631,7 +624,6 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
     $routes->post('Management/subsystems/action', 'ManagementAPIController::subsystemsAction', ['filter' => 'permission:admin.access']);
 
     // Public Discord help/onboarding endpoints
-    $routes->match(['GET', 'POST'], 'Status/(:segment)', 'APIController::status');
     $routes->get('Investments/getForecastDetails/(:segment)', 'InvestmentsAPIController::getForecastDetails/$1');
     $routes->get('Investments/getConfidenceHeatmap', 'InvestmentsAPIController::getConfidenceHeatmap');
     $routes->get('Investments/getTopConfidenceBySector', 'InvestmentsAPIController::getTopConfidenceBySector');
@@ -925,10 +917,8 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
     // ------------------------
     $routes->group('DripCampaign', function($routes) {
         $routes->get('click/(:segment)', 'DripCampaignAPIController::click/$1');
-        $routes->get('Enroll/(:num)', 'DripCampaignAPIController::enrollUser/$1');
         $routes->get('open/(:segment)', 'DripCampaignAPIController::open/$1');
         $routes->get('processBatch', 'DripCampaignAPIController::processBatch', ['filter' => 'apiAdmin']); // GT-FORM-ROUTES-001: sends mail; was unauthenticated
-        $routes->get('TestCron', 'DripCampaignAPIController::testDripCron', ['filter' => 'cronKey']);
     });
 
     // ------------------------
@@ -1009,7 +999,6 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
     // ✅ ManagementController
     // ------------------------
 
-    $routes->get('SMTP/test', 'SmtpTestController::probe', ['filter' => 'login']);
 
     // ------------------------
     // ✅ MarketingAPIController
@@ -1103,7 +1092,6 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
         $routes->get('runKeywordBackfillBatch', 'MarketingAPIController::runKeywordBackfillBatch', ['filter' => 'internalToken']);
         $routes->get('runKeywordEnrichment', 'MarketingAPIController::runKeywordEnrichment', ['filter' => 'apiToken']);
         $routes->get('runScheduledTasks', 'MarketingAPIController::runScheduledTasks', ['filter' => 'apiToken']);
-        $routes->get('Search/(:segment)/(:any)', 'ManagementController::index/$1/$2');
         $routes->get('sendWalkthroughEmails', 'MarketingAPIController::sendWalkthroughEmails', ['filter' => 'apiAdmin']); // GT-FORM-ROUTES-001: sends mail; was unauthenticated
         $routes->get('scheduleApprovedPost/(:num)', 'MarketingAPIController::scheduleApprovedPost/$1');
         $routes->get('schedulePost/(:any)/(:any)/(:any)', 'MarketingAPIController::schedulePost/$1/$2/$3');
@@ -1169,9 +1157,7 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
         $routes->get('previewGeneratedPost/(:num)', 'MarketingAPIController::previewGeneratedPost/$1', ['filter' => 'apiToken']);
         $routes->get('Promote', 'MarketingAPIController::promote');
         $routes->get('Promote/(:segment)', 'MarketingAPIController::promote');
-        $routes->post('PublishBlog/(:num)', 'Management\MarketingAPIController::publishBlog/$1', ['filter' => 'apiToken']);
         $routes->get('Research', 'AlertsAPIController::research');
-        $routes->get('RunContentGeneration', 'Management\MarketingAPIController::runContentGeneration', ['filter' => 'apiToken']);
         $routes->get('Quick-Scraper', 'MarketingAPIController::standaloneScrape', ['filter' => 'apiToken']);
         $routes->get('Reject-Content/(:num)', 'MarketingAPIController::rejectContent/$1', ['filter' => 'apiToken']);
         $routes->post('Save-Content-Edit/(:num)', 'MarketingAPIController::saveContentEdit/$1', ['filter' => 'apiToken']);
@@ -1188,13 +1174,6 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
         $routes->get('Video-Creator', 'MarketingAPIController::videoCreator');
         $routes->get('View-Email/(:segment)/(:segment)', 'MarketingAPIController::viewEmail/$1/$2');
         $routes->get('View-Grouped-Summaries', 'MarketingAPIController::View-Grouped-Summaries');
-        $routes->match(['GET', 'POST'], 'MyMI-Gold/Tasks/Add', 'WalletsAPIController::addUserGoldTasks', ['filter' => 'apiToken']);
-        $routes->get('Email-Templates/create', 'EmailTemplateController::create', ['filter' => 'apiToken']);
-        $routes->post('/Email-Templates/store', 'EmailTemplateController::store', ['filter' => 'apiToken']);
-        $routes->get('Email-Queue', 'EmailQueueController::index', ['filter' => 'apiToken']);
-        $routes->get('Email-Queue/create', 'EmailQueueController::create', ['filter' => 'apiToken']);
-        $routes->post('Email-Queue/store', 'EmailQueueController::store', ['filter' => 'apiToken']);
-        $routes->post('Email-Queue/processQueue', 'EmailQueueController::processQueue', ['filter' => 'apiToken']);
 
         // Marketing Platforms & Posting Plan
         $routes->get('getPlatforms','ManagementAPIController::getPlatforms', ['filter' => 'apiToken']);
@@ -1219,20 +1198,15 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
 
     // Predictions (API + CRON)
     $routes->group('Predictions', function($routes) {
-        $routes->get('/', 'PredictionsAPIController::index');
         // GT-FORM-ROUTES-001: state-changing prediction routes had no auth at all and
         // several were GET. Orders now need a signed-in user and the predictions
         // switch (FEATURE_PREDICTIONS, already off by default); market admin needs admin.
         $routes->get('Liquidity/Add', 'PredictionsAPIController::addLiquidity', ['filter' => ['apiAdmin', 'feature:predictions']]);
         $routes->get('Liquidity/Remove', 'PredictionsAPIController::removeLiquidity', ['filter' => ['apiAdmin', 'feature:predictions']]);
-        $routes->get('Markets', 'PredictionsAPIController::markets');
-        $routes->get('Market/(:num)', 'PredictionsAPIController::view/$1');
         $routes->get('Markets/Create', 'PredictionsAPIController::createMarket', ['filter' => ['apiAdmin', 'feature:predictions']]);
         $routes->get('Markets/Settle/(:num)', 'PredictionsAPIController::settle/$1', ['filter' => ['apiAdmin', 'feature:predictions']]);
         $routes->get('Orders/Place', 'PredictionsAPIController::placeOrder', ['filter' => ['login', 'feature:predictions']]);
         $routes->get('Orders/Cancel', 'PredictionsAPIController::cancelOrder', ['filter' => ['login', 'feature:predictions']]);
-        $routes->get('Portfolio', 'PredictionsAPIController::portfolio', ['filter' => 'login']);
-        $routes->get('Settlements', 'PredictionsAPIController::settlements', ['filter' => 'login']);
         $routes->post('PlaceOrder', 'PredictionsAPIController::placeOrder', ['filter' => ['login', 'feature:predictions']]);
         $routes->post('CancelOrder', 'PredictionsAPIController::cancelOrder', ['filter' => ['login', 'feature:predictions']]);
         $routes->get('Cron/Distribute-Fees', 'PredictionsAPIController::cronDistributeFees', ['filter' => 'cronKey']);
@@ -1265,7 +1239,6 @@ $routes->group('API', ['namespace' => '\App\Modules\APIs\Controllers'],  functio
         $routes->get('Cron/Lock', 'PredictionsAPIController::lock', ['filter' => 'cronKey']);
         $routes->get('Cron/Rebalance', 'PredictionsAPIController::rebalanceOdds', ['filter' => 'cronKey']);
         $routes->get('Cron/Unlock', 'PredictionsAPIController::unlock', ['filter' => 'cronKey']);
-        $routes->get('Latest', 'PredictionsAPIController::latest');
     });
 
     $routes->group('Solana', function($routes) {
@@ -1438,12 +1411,6 @@ $routes->group('Management', ['namespace' => '\App\Modules\Management\Controller
     // GT-FORM-ROUTES-001: "Run CRON Now" on the admin dashboard (the API route needs the cron token).
     $routes->post('runCronManually', '\\App\\Modules\\APIs\\Controllers\\ManagementAPIController::runCronManuallyAsAdmin', ['filter' => 'permission:admin.access']);
     $routes->get('/', 'ManagementAdminController::index');
-    $routes->get('banUnverifiedUsers', 'ManagementAdminController::banUnverifiedUsers');
-    $routes->get('processQueuedEmails', 'ManagementAdminController::processQueuedEmails');
-    $routes->get('resendActivationEmailsBatch', 'ManagementAdminController::resendActivationEmailsBatch');
-    $routes->get('resendActivationEmailsBatchQueued', 'ManagementAdminController::resendActivationEmailsBatchQueued');
-    $routes->get('sendTestActivationEmail', 'ManagementAdminController::sendTestActivationEmail');
-    $routes->post('saveSuggestion', 'ManagementAdminController::saveSuggestion');
     $routes->get('Signals', 'SignalsAdminController::index');
     $routes->get('AiOps', 'AiOpsManagementAdminController::index', ['filter' => 'permission:admin.access']);
     $routes->get('Ops', 'OpsAdminController::index', ['filter' => 'permission:admin.access']);
@@ -1537,7 +1504,6 @@ $routes->group('Management', ['namespace' => '\App\Modules\Management\Controller
     $routes->group('Email', function($routes) {
         $routes->get('/', 'EmailAdminController::index');
         $routes->post('addMember', 'EmailAdminController::addMember');
-        $routes->get('autoScheduleDrafts', 'EmailAdminController::autoScheduleDrafts');
         $routes->get('autoScheduleLogs', 'EmailAdminController::autoScheduleLogs');
         $routes->get('campaigns', 'EmailAdminController::campaigns');
         $routes->get('campaignStats/(:num)', 'EmailAdminController::campaignStats/$1');
@@ -1548,7 +1514,6 @@ $routes->group('Management', ['namespace' => '\App\Modules\Management\Controller
         $routes->post('sendCampaign', 'EmailAdminController::sendCampaign');
         $routes->post('scheduleCampaign/(:num)', 'EmailAdminController::scheduleCampaign/$1');
         $routes->post('scheduleCampaignSubmit/(:num)', 'EmailAdminController::scheduleCampaignSubmit/$1');
-        $routes->post('updateCampaign/(:num)', 'EmailAdminController::updateCampaign/$1');
     });
     $routes->group('ErrorOps', function($routes) {
         $routes->get('/', 'ErrorOpsController::index');
@@ -1584,17 +1549,14 @@ $routes->group('Management', ['namespace' => '\App\Modules\Management\Controller
         // $routes->get('Add/(:segment)', 'MarketingAdminController::addSchedule');
         $routes->match(['POST'], 'Add-Subscriber', 'MarketingAdminController::addSubscriber');
         $routes->get('Approve-Content/(:num)', 'MarketingAdminController::approveContent/$1');
-        $routes->get('Blog-Creator', 'MarketingAdminController::blogCreator');
         $routes->get('Blogs', 'MarketingAdminController::blogs');
         $routes->get('Campaigns', 'MarketingAdminController::campaigns');
         $routes->get('Content-Review', 'MarketingAdminController::contentReview');
         $routes->get('Content/Generator', 'MarketingAdminController::contentGenerator');
         $routes->get('Content-Studio', 'MarketingAdminController::contentStudio');
-        $routes->get('Content/Listing', 'MarketingAdminController::contentListing');
         $routes->get('Daily-Log', 'MarketingAdminController::viewDailyLogs');
         $routes->get('Edit-Content/(:num)', 'MarketingAdminController::editContent/$1');
         $routes->get('Email/(:any)/(:any)', 'MarketingAdminController::viewEmail/$1/$2');
-        $routes->get('fetchEmails', 'MarketingAdminController::fetchEmails');
         $routes->post('fetchMissingLogos', 'MarketingAdminController::fetchMissingLogos');
         $routes->get('Financial-News', 'MarketingAdminController::financialNews');
         $routes->post('generateAutomatedContent', 'MarketingAdminController::generateAutomatedContent');
@@ -1621,7 +1583,6 @@ $routes->group('Management', ['namespace' => '\App\Modules\Management\Controller
         $routes->post('Scrape-Link', 'MarketingAdminController::scrapeLink'); // Ensure this is a POST route
         $routes->match(['GET', 'POST'], 'sendNotification', 'MarketingAdminController::sendNotification');
         $routes->get('sendNewsletter', '\\App\\Modules\\Management\\Controllers\\MarketingAdminController::sendScheduledNewsletter');
-        $routes->get('Test', 'MarketingAdminController::test');
         $routes->match(['GET', 'POST'], 'Twitter', 'MarketingAdminController::twitterDashboard');
         $routes->post('GenerateContentFromTweet', 'MarketingAdminController::generateContentFromTweet');
         $routes->post('submitLargeContent', 'MarketingAdminController::submitLargeContent');
@@ -1648,19 +1609,11 @@ $routes->group('Management', ['namespace' => '\App\Modules\Management\Controller
         $routes->get('reprocessIncompleteEmails', '\\App\\Modules\\APIs\\Controllers\\MarketingAPIController::reprocessIncompleteEmails');
         // generateDailyContentDigest (above) is the admin HTML/JSON variant; the control panel wants the API's status JSON.
         $routes->get('runDailyContentDigest', '\\App\\Modules\\APIs\\Controllers\\MarketingAPIController::generateDailyContentDigest');
-        $routes->get('Video-Creator', 'MarketingAdminController::videoCreator');
         $routes->get('View-Email/(:segment)/(:segment)', 'MarketingAdminController::viewEmail/$1/$2');
         $routes->get('View-Grouped-Summaries', '\\App\\Modules\\Management\\Controllers\\MarketingAdminController::viewGroupedSummaries');
-        $routes->match(['GET', 'POST'], 'MyMI-Gold/Tasks/Add', 'WalletsAdminController::addUserGoldTasks');
         // Define other routes for 'blog' module
         // $routes->get('Management/Marketing/Email-Templates', 'EmailTemplateController::index');
-        $routes->get('Email-Templates/create', 'EmailTemplateController::create');
-        $routes->post('/Email-Templates/store', 'EmailTemplateController::store');
 
-        $routes->get('Email-Queue', 'EmailQueueController::index');
-        $routes->get('Email-Queue/create', 'EmailQueueController::create');
-        $routes->post('Email-Queue/store', 'EmailQueueController::store');
-        $routes->post('Email-Queue/processQueue', 'EmailQueueController::processQueue');
     });
     $routes->group('Marketing/Email', function($routes) {
         $routes->get('/', '\\App\\Modules\\Management\\Controllers\\EmailAdminController::index');
@@ -1737,7 +1690,6 @@ $routes->group('Management', ['namespace' => '\App\Modules\Management\Controller
         $routes->post('RegisterFundExchangeAsset/(:num)', 'ProjectsAdminController::registerFundExchangeAsset/$1');
     });
     $routes->group('Referrals', function($routes) {
-        $routes->get('/', 'ReferralsController::index');
     });
     $routes->group('Security', function($routes) {
         $routes->get('/', '\\App\\Modules\\Management\\Controllers\\SecurityAdminController::index');
@@ -2211,15 +2163,12 @@ $routes->group('Wallets', ['namespace' => '\App\Modules\User\Controllers', 'filt
     $routes->match(['GET', 'POST'], 'All', 'WalletsController::all', ['as' => 'wallets.all']);
     $routes->match(['GET', 'POST'], 'Add', 'WalletsController::add', ['as' => 'wallets.add']);
     $routes->match(['GET', 'POST'], 'Add/(:segment)', 'WalletsController::add/$1', ['as' => 'wallets.add.segment']);
-    $routes->match(['GET', 'POST'], 'Add/(:segment)/(:segment)', 'WalletsController::addFetch/$1/$2', ['as' => 'wallets.add.segment.segment']);
-    $routes->match(['GET', 'POST'], 'Add/Bank-Account', 'WalletsController::createBankeAccount', ['as' => 'wallets.add.bank-account']);
     $routes->match(['GET', 'POST'], 'Connect-Bank-Account', 'WalletsController::add', ['as' => 'wallets.connect-bank-account']);
     $routes->match(['GET', 'POST'], 'Attach-Account', 'WalletsController::attachAccount', ['as' => 'wallets.attach-account']);
     $routes->match(['GET', 'POST'], 'Attach-Account/(:segment)/(:segment)/(:segment)', 'WalletsController::attachAccount/$1/$2/$3', ['as' => 'wallets.attach-account.segment.segment.segment']);
     $routes->match(['GET', 'POST'], 'Bank', 'WalletsController::bank', ['as' => 'wallets.bank']);
     $routes->match(['GET', 'POST'], 'Banking', 'WalletsController::banking', ['as' => 'wallets.banking']);
     $routes->match(['GET', 'POST'], 'Banking/Add/Account/(:segment)', 'WalletsController::add', ['as' => 'wallets.banking.add.account.segment']);
-    $routes->match(['GET', 'POST'], 'Banking/(:segment)', 'WalletsController::addAccount', ['as' => 'wallets.banking.segment']);
     $routes->match(['GET', 'POST'], 'Banking/Details/(:segment)', 'WalletsController::details/$1', ['as' => 'wallets.banking.details.segment']);
     $routes->match(['GET', 'POST'], 'Credit/Details/(:segment)', 'WalletsController::details/$1', ['as' => 'wallets.credit.details.segment']);
     $routes->match(['GET', 'POST'], 'Debt/Details/(:segment)', 'WalletsController::details/$1', ['as' => 'wallets.debt.details.segment']);
@@ -2235,15 +2184,12 @@ $routes->group('Wallets', ['namespace' => '\App\Modules\User\Controllers', 'filt
     $routes->match(['GET', 'POST'], 'Create', 'WalletsController::generateWallet', ['as' => 'wallets.create']); // Previously /Wallets/Address-Generator
     $routes->match(['GET', 'POST'], 'Credit', 'WalletsController::index', ['as' => 'wallets.credit']);
     $routes->match(['GET', 'POST'], 'Credit/Details/(:segment)', 'WalletsController::details/$1');
-    $routes->match(['GET', 'POST'], 'Coin-Swap', 'WalletsController::coinSwap', ['as' => 'wallets.coin-swap']);
-    $routes->match(['GET', 'POST'], 'Coin-Swap/(:segment)', 'WalletsController::coinSwap/$1', ['as' => 'wallets.coin-swap.segment']);
     $routes->match(['GET', 'POST'], 'Complete/Purchase', 'WalletsController::completePurchase', ['as' => 'wallets.complete.purchase']);
     $routes->match(['GET', 'POST'], 'Confirm-Deposit', 'WalletsController::confirmDeposit', ['as' => 'wallets.confirm.deposit']);
     $routes->match(['GET', 'POST'], 'Debt', 'WalletsController::debt', ['as' => 'wallets.debt']);
     $routes->match(['GET', 'POST'], 'Debt/Details/(:segment)', 'WalletsController::details/$1', ['as' => 'wallets.debt.details.segment']);
     $routes->match(['GET', 'POST'], 'Debt/Edit/Account/(:segment)', 'WalletsController::editDebtAccount/$1', ['as' => 'wallets.debt.edit.account.segment']);
     $routes->match(['GET', 'POST'], 'Deposit', 'WalletsController::deposit', ['as' => 'wallets.deposit']);
-    $routes->match(['GET', 'POST'], 'Deposit/Fetch', 'WalletsController::addDepositFetch', ['as' => 'wallets.deposit.fetch']);
     $routes->match(['GET', 'POST'], 'Deposit/Complete', 'WalletsController::depositComplete', ['as' => 'wallets.deposit.complete']);
     $routes->match(['GET', 'POST'], 'Deposit/Complete/(:segment)', 'WalletsController::depositComplete/$1', ['as' => 'wallets.deposit.complete.segment']);
     $routes->match(['GET', 'POST'], 'Deposit/(:segment)', 'WalletsController::deposit/$1', ['as' => 'wallets.deposit.segment']);
@@ -2256,16 +2202,10 @@ $routes->group('Wallets', ['namespace' => '\App\Modules\User\Controllers', 'filt
     $routes->match(['GET', 'POST'], 'Investments', 'WalletsController::investments', ['as' => 'wallets.investments']);
     $routes->match(['GET', 'POST'], 'Investment/Details/(:segment)', 'WalletsController::details/$1', ['as' => 'wallets.investment.details']);
     $routes->match(['GET', 'POST'], 'Investment/Edit/Account/(:segment)', 'WalletsController::editInvestAccount/$1', ['as' => 'wallets.investment.edit']);
-    $routes->match(['GET', 'POST'], 'Link-Account', 'WalletsController::linkAccount', ['as' => 'wallets.link-account']);
-    $routes->match(['GET', 'POST'], 'Link-Account/(:segment)', 'WalletsController::linkAccount/$1', ['as' => 'wallets.link-account.segment']);
-    $routes->match(['GET', 'POST'], 'Link-Account/(:segment)/(:segment)', 'WalletsController::linkAccount/$1', ['as' => 'wallets.link-account.segment.segment']);
-    $routes->match(['GET', 'POST'], 'Link-Account/Success', 'WalletsController::linkAccountSuccess', ['as' => 'wallets.link-account.success']);
-    $routes->match(['GET', 'POST'], 'Link-Account/Success/(:segment)', 'WalletsController::linkAccountSuccess/$1', ['as' => 'wallets.link-account.success.segment']);
     $routes->match(['GET', 'POST'], 'Manager', 'WalletsController::walletManager', ['as' => 'wallets.manager']);
     // GT-FORM-ROUTES-001: was GET/POST at Wallets/Wallets/..., unreachable from the views and unverified.
     $routes->post('MyMIGPayPalCallback', 'WalletsController::handleMyMIGPayPalCallback', ['filter' => ['login', 'noStore', 'feature:mymigold_purchases']]);
     $routes->match(['GET', 'POST'], 'Purchase', 'WalletsController::purchase');
-    $routes->match(['GET', 'POST'], 'Purchase-Manager', 'WalletsController::purchaseManager');
     $routes->match(['GET', 'POST'], 'Purchase/(:segment)', 'WalletsController::purchase');
     $routes->get('Purchase/Memberships/Customize', static fn() => redirect()->to(site_url('Memberships'), 301));
     $routes->match(['GET', 'POST'], 'Purchase/Memberships/Success', 'WalletsController::purchaseMembershipSuccess');
@@ -2289,7 +2229,6 @@ $routes->group('Wallets', ['namespace' => '\App\Modules\User\Controllers', 'filt
     $routes->match(['GET', 'POST'], 'Wallet-Transaction/(:segment)', 'WalletsController::walletTransaction/$1', ['as' => 'wallets.transactions.segment']);
     $routes->match(['GET', 'POST'], 'Withdraw', 'WalletsController::withdraw', ['as' => 'wallets.withdraw']); // Previously /Wallets/Withdraw-Funds
     $routes->match(['GET', 'POST'], 'Withdraw/(:segment)', 'WalletsController::withdraw/$1', ['as' => 'wallets.withdraw.segment']); // Previously /Wallets/Withdraw-Funds
-    $routes->match(['GET', 'POST'], 'Withdraw/Fetch', 'WalletsController::addWithdrawFetch', ['as' => 'wallets.withdraw.fetch']);
     // Add other necessary route definitions here
 });
 
