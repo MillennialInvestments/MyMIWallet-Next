@@ -163,7 +163,7 @@ class OpsJobRegistry
         foreach ($targets as $label => $url) {
             $name = is_string($label) ? $label : (string) $url;
             try {
-                $response = $httpClient->get($url, ['timeout' => 6]);
+                $response = $httpClient->get($url, ['timeout' => 6, 'verify' => true]);
                 $httpResults[] = [
                     'target'    => $name,
                     'url'       => $url,
@@ -411,7 +411,7 @@ class OpsJobRegistry
             $statusCode = null;
             $error      = null;
             try {
-                $response   = $client->get($target, ['timeout' => 8]);
+                $response   = $client->get($target, ['timeout' => 8, 'verify' => true]);
                 $statusCode = $response->getStatusCode();
                 $headers    = self::headerMap($response->headers());
             } catch (Throwable $e) {
@@ -460,14 +460,20 @@ class OpsJobRegistry
      */
     public static function classifyHeaderScan(string $url, ?int $status, array $headers, ?string $error, array $required, string $requiredMode = 'report_only'): array
     {
-        $cspMode = isset($headers['content-security-policy'])
+        // An empty header is not evidence of a policy or security control.
+        $present = array_filter($headers, static fn ($value): bool => is_string($value) && trim($value) !== '');
+        $cspMode = isset($present['content-security-policy'])
             ? 'enforced'
-            : (isset($headers['content-security-policy-report-only']) ? 'report_only' : 'missing');
-        $cspOk = $requiredMode === 'enforced' ? $cspMode === 'enforced' : $cspMode !== 'missing';
+            : (isset($present['content-security-policy-report-only']) ? 'report_only' : 'missing');
+        $cspOk = match ($requiredMode) {
+            'enforced' => $cspMode === 'enforced',
+            'report_only' => $cspMode !== 'missing',
+            default => false,
+        };
         $required = array_values(array_diff($required, ['content-security-policy', 'content-security-policy-report-only']));
-        $missing  = array_values(array_diff($required, array_keys($headers)));
+        $missing  = array_values(array_diff($required, array_keys($present)));
         $transportOk = $error === null && $status !== null;
-        $httpOk = $transportOk && $status < 400;
+        $httpOk = $transportOk && $status >= 200 && $status < 400;
 
         return [
             'url'          => $url,
@@ -502,8 +508,8 @@ class OpsJobRegistry
         );
 
         return [
-            'status'  => $failing === 0 ? 'ok' : 'attention',
-            'message' => $message,
+            'status'  => $reports !== [] && $failing === 0 ? 'ok' : 'attention',
+            'message' => $reports === [] ? 'no security targets checked' : $message,
             'total'   => count($reports),
             'count'   => $failing,
             'csp'     => $csp,
@@ -549,7 +555,7 @@ class OpsJobRegistry
             $status = null;
             $error = null;
             try {
-                $response = $client->get($url, ['timeout' => 8]);
+                $response = $client->get($url, ['timeout' => 8, 'verify' => true]);
                 $status   = $response->getStatusCode();
             } catch (Throwable $e) {
                 $error = $e->getMessage();
@@ -558,7 +564,7 @@ class OpsJobRegistry
                 'route'  => $route,
                 'url'    => $url,
                 'status' => $status,
-                'ok'     => $status !== null && $status < 400,
+                'ok'     => $error === null && $status !== null && $status >= 200 && $status < 400,
                 'error'  => $error,
             ];
         }
@@ -569,8 +575,10 @@ class OpsJobRegistry
         $markdown .= "- Base URL: {$baseUrl}\n";
         $markdown .= "- Release: " . (self::releaseRevision() ?? 'unknown') . "\n";
         $markdown .= "- Generated: " . date('c') . "\n\n";
-        if ($failures === []) {
-            $markdown .= "All routes responded with < 400 status codes.\n";
+        if ($results === []) {
+            $markdown .= "No routes checked; smoke test is incomplete.\n";
+        } elseif ($failures === []) {
+            $markdown .= "All routes responded with 200–399 status codes.\n";
         } else {
             $markdown .= "## Failures (" . count($failures) . ")\n";
             foreach ($failures as $row) {
@@ -585,8 +593,8 @@ class OpsJobRegistry
         $transportFailed = count(array_filter($results, static fn(array $row) => $row['status'] === null));
 
         return [
-            'status'          => $failures === [] ? 'ok' : 'attention',
-            'message'         => sprintf('failing=%d transport_failed=%d', count($failures), $transportFailed),
+            'status'          => $results !== [] && $failures === [] ? 'ok' : 'attention',
+            'message'         => $results === [] ? 'no routes checked' : sprintf('failing=%d transport_failed=%d', count($failures), $transportFailed),
             'release'         => self::releaseRevision(),
             'total'           => count($results),
             'count'           => count($failures),
@@ -966,7 +974,7 @@ class OpsJobRegistry
     {
         return Services::curlrequest([
             'http_errors'     => false,
-            'verify'          => false,
+            'verify'          => true,
             'allow_redirects' => true,
         ]);
     }
