@@ -22,6 +22,13 @@ final class SecurityHeadersTest extends CIUnitTestCase
         \Config\Services::resetSingle('response');
     }
 
+    protected function tearDown(): void
+    {
+        // AGENTS.md: suites that inject the authentication mock reset it here.
+        \Config\Services::resetSingle('authentication');
+        parent::tearDown();
+    }
+
     public function testLoginPageHasHeadersAndReportOnlyCsp(): void
     {
         $result = $this->get('login');
