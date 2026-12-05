@@ -28,6 +28,10 @@ final class PageCrawlServiceTest extends CIUnitTestCase
             'Budget/Add'              => 'x',
             'Investments/Trade-Tracker' => 'x',
             'Memberships'             => 'x',
+            'health'                  => 'x',
+            'API'                     => 'x',
+            'Debug/whoami'            => 'x',
+            'login-shield'            => 'x',
         ]);
 
         $this->assertSame(['/', '/Dashboard', '/Memberships'], $paths);
@@ -57,6 +61,16 @@ final class PageCrawlServiceTest extends CIUnitTestCase
         $this->assertSame('FAIL', PageCrawlService::classify(200, '   ')['result']);
         $this->assertSame('FAIL', PageCrawlService::classify(200, $page . 'Undefined variable $x')['result']);
         $this->assertSame('FAIL', PageCrawlService::classify(400, $page)['result']);
+    }
+
+    public function testDataEndpointsAreNotBlankPages(): void
+    {
+        $this->assertSame('PASS', PageCrawlService::classify(200, '[]', '', 'application/json; charset=UTF-8')['result']);
+        $this->assertSame('PASS', PageCrawlService::classify(200, '{"ok":true}')['result']);
+        $this->assertSame('PASS', PageCrawlService::classify(200, 'OK', '', 'text/plain')['result']);
+        $this->assertSame('PASS', PageCrawlService::classify(404, '{"error":"not found"}', '', 'application/json')['result']);
+        $this->assertSame('FAIL', PageCrawlService::classify(500, '{"error":"boom"}', '', 'application/json')['result']);
+        $this->assertSame('FAIL', PageCrawlService::classify(200, '<div></div>', '', 'text/html')['result']);
     }
 
     public function testCommandReadsEqualsStyleOptions(): void

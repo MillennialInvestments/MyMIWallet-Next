@@ -15,6 +15,10 @@ class UserTwoFactorModel extends Model
 
     public function byUser(int $userId): ?array
     {
-        return $this->where('user_id', $userId)->first();
+        // Model::first() fatals when the query fails (column drift on older
+        // databases); report "no 2FA row" instead of a 500.
+        $result = $this->builder()->where('user_id', $userId)->limit(1)->get();
+
+        return $result === false ? null : $result->getRowArray();
     }
 }

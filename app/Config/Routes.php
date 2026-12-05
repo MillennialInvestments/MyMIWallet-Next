@@ -524,7 +524,10 @@ $routes->group('', ['namespace' => '\App\Modules\User\Controllers', 'filter' => 
     // $routes->get('/Budget', 'BudgetController::index', ['as' => 'budget']);
     // $routes->get('/Investments', 'InvestmentsController::index', ['as' => 'investments']);
     // $routes->get('/Getting-Started', 'Subscribe::index', ['as' => 'getting-started']);
-    $routes->get('/MyMI-Wallet', 'WalletsController::MyMIWallet', ['as' => 'mymi-wallet']);
+    // MyMI-Wallet had no handler (404); old links land on the wallets page.
+    $routes->addRedirect('MyMI-Wallet', 'Wallets', 301);
+    // Wallet-Selection was an unconverted CodeIgniter 3 modal ($this->uri) with no links to it.
+    $routes->addRedirect('Wallets/Wallet-Selection', 'Wallets', 301);
     // $routes->get('/Profile', 'DashboardController::profile', ['as' => 'profile']);
     $routes->get('/Profile/(:segment)', 'DashboardController::profile/$1', ['as' => 'profile']);
     $routes->get('/Performance', 'DashboardController::performance', ['as' => 'performance']);
@@ -2038,12 +2041,14 @@ $routes->post('add_new_wallet', '\App\Modules\User\Controllers\WalletsController
 
 
 // Predictions (User)
+// Paper positions and settled picks live on the prediction markets hub (Sports module);
+// the old Portfolio/Settlements pages had no data source and 404'd.
+$routes->addRedirect('Predictions/Portfolio', 'My-Predictions', 301);
+$routes->addRedirect('Predictions/Settlements', 'My-Predictions', 301);
 $routes->group('Predictions', ['namespace' => '\App\Modules\User\Controllers'], static function($routes) {
     $routes->get('/', 'PredictionsController::index');
     $routes->get('Markets', 'PredictionsController::markets');
     $routes->get('Market/(:num)', 'PredictionsController::view/$1');
-    $routes->get('Portfolio', 'PredictionsController::portfolio', ['filter' => 'login']);
-    $routes->get('Settlements', 'PredictionsController::settlements', ['filter' => 'login']);
     $routes->post('PlaceOrder', 'PredictionsController::placeOrder', ['filter' => ['login', 'feature:predictions']]);     // POST
     $routes->post('CancelOrder', 'PredictionsController::cancelOrder', ['filter' => ['login', 'feature:predictions']]);   // POST
 });
@@ -2096,9 +2101,10 @@ $routes->get('Announcements', static fn() => redirect()->to(site_url('Blog'), 30
 
 
 // Legacy route compatibility aliases for logged errors
-$routes->group('', ['namespace' => '\App\Modules\Management\Controllers'], static function($routes) {
-    $routes->get('Assets', '\\App\\Modules\\Management\\Controllers\\AssetsAdminController::index', ['filter' => 'login']);
-});
+// /Assets served the admin assets console to any signed-in user (it only had
+// the login filter). Members' "My Assets" links now land on their wallets;
+// admins use Management/Assets, which has the admin role filter.
+$routes->addRedirect('Assets', 'Wallets', 301);
 $routes->group('', ['namespace' => '\App\Modules\ScriptStudio\Controllers'], static function($routes) {
     $routes->get('Marketplace', 'ScriptStudioController::marketplace');
 });
@@ -2108,7 +2114,7 @@ $routes->group('API/Investments', ['namespace' => '\App\Modules\User\Controllers
 });
 
 // Script Studio Module
-$routes->group('ScriptStudio', ['namespace' => '\\App\\Modules\\ScriptStudio\\Controllers'], function($routes) {
+$routes->group('ScriptStudio', ['namespace' => '\\App\\Modules\\ScriptStudio\\Controllers', 'filter' => 'login'], function($routes) {
     $routes->get('/', 'ScriptStudioController::index');
     $routes->get('Marketplace', 'ScriptStudioController::marketplace');
     $routes->get('Create', 'ScriptStudioController::create');
@@ -2200,7 +2206,6 @@ $routes->group('Referral-Program', ['namespace' => '\App\Modules\User\Controller
 $routes->group('Wallets', ['namespace' => '\App\Modules\User\Controllers', 'filter' => ['login', 'noStore']], function($routes) {
     $routes->get('/', 'WalletsController::index', ['as' => 'wallets.index']);
     $routes->match(['GET', 'POST'], 'All', 'WalletsController::all', ['as' => 'wallets.all']);
-    $routes->match(['GET', 'POST'], 'Account-Manager', 'WalletsController::accountManager', ['as' => 'wallets.account-manager']);
     $routes->match(['GET', 'POST'], 'Add', 'WalletsController::add', ['as' => 'wallets.add']);
     $routes->match(['GET', 'POST'], 'Add/(:segment)', 'WalletsController::add/$1', ['as' => 'wallets.add.segment']);
     $routes->match(['GET', 'POST'], 'Add/(:segment)/(:segment)', 'WalletsController::addFetch/$1/$2', ['as' => 'wallets.add.segment.segment']);
@@ -2244,7 +2249,6 @@ $routes->group('Wallets', ['namespace' => '\App\Modules\User\Controllers', 'filt
     $routes->match(['GET', 'POST'], 'Edit', 'WalletsController::edit', ['as' => 'wallets.edit']);
     $routes->match(['GET', 'POST'], 'Edit/(:segment)', 'WalletsController::edit/$1', ['as' => 'wallets.edit.segment']); // Previously /Wallets/Address-Generator
     $routes->match(['GET', 'POST'], 'Edit/(:segment)/(:segment)', 'WalletsController::edit/$1/$2', ['as' => 'wallets.edit.segment.segment']); // Previously /Wallets/Address-Generator
-    $routes->match(['GET', 'POST'], 'Feature-Manager', 'WalletsController::featureManager', ['as' => 'wallets.feature-manager']);
     $routes->match(['GET', 'POST'], 'Generate-Wallet', 'WalletsController::generateWallet', ['as' => 'wallets.generate-wallet']);
     $routes->match(['GET', 'POST'], 'Investments', 'WalletsController::investments', ['as' => 'wallets.investments']);
     $routes->match(['GET', 'POST'], 'Investment/Details/(:segment)', 'WalletsController::details/$1', ['as' => 'wallets.investment.details']);
@@ -2278,7 +2282,6 @@ $routes->group('Wallets', ['namespace' => '\App\Modules\User\Controllers', 'filt
     $routes->get('Transfer-Funds', static fn() => redirect()->to(site_url('Wallets')), ['as' => 'wallets.transfer-funds']);
     $routes->get('Statement/(:num)', 'WalletsController::generateStatement/$1', ['as' => 'wallets.statement']);
     $routes->match(['GET', 'POST'], 'Wallet-Generator', 'WalletsController::walletGenerator', ['as' => 'wallets.generator']);
-    $routes->match(['GET', 'POST'], 'Wallet-Selection', '\\App\\Modules\\User\\Controllers\\WalletsController::walletSelection', ['as' => 'wallets.selection']);
     $routes->match(['GET', 'POST'], 'Wallet-Transactions', 'WalletsController::walletTransaction', ['as' => 'wallets.transactions']);
     $routes->match(['GET', 'POST'], 'Wallet-Transaction/(:segment)', 'WalletsController::walletTransaction/$1', ['as' => 'wallets.transactions.segment']);
     $routes->match(['GET', 'POST'], 'Withdraw', 'WalletsController::withdraw', ['as' => 'wallets.withdraw']); // Previously /Wallets/Withdraw-Funds
@@ -2389,7 +2392,7 @@ $routes->group('Knowledgebase', ['namespace' => '\App\Modules\User\Controllers']
 $routes->group('Subscribe', ['namespace' => '\App\Modules\Blog\Controllers'], function($routes) {
     $routes->get('/', 'SubscribeController::index');
     $routes->get('/Daily-Financial-News', 'SubscribeController::index');
-    $routes->match(['GET', 'POST'], 'Submit', 'SubscribeController::submit');
+    $routes->post('Submit', 'SubscribeController::submit'); // POST only: a GET must not subscribe an address
     // Define other routes for 'blog' module
 });
 

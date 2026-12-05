@@ -237,7 +237,7 @@ class AccountController extends BaseUserController
     // TOTP 2FA endpoints (GTM-020)
     public function twoFactor()
     {
-        $userId = (int) session('cuID');
+        $userId = (int) ($this->cuID ?? session('cuID') ?? 0);
         $m = new \App\Models\UserTwoFactorModel();
         $row = $m->byUser($userId);
         // The proposed secret lives in the session; the form never carries it.
@@ -248,13 +248,13 @@ class AccountController extends BaseUserController
         }
         $label = (string) (session('user_email') ?: session('username') ?: $userId);
         $otpauth = \App\Libraries\Security\TotpService::otpauthUrl('MyMI Wallet', $label, $proposedSecret);
-        return view('themes/dashboard/layouts/index', [
-            'pageTitle' => 'Two-Factor Authentication',
-            'content' => view('App\\Modules\\User\\Views\\Account\\twofactor', [
-                'row' => $row,
-                'proposedSecret' => $proposedSecret,
-                'qrDataUri' => \App\Services\TwoFactorService::qrDataUri($otpauth),
-            ]),
+        // Rendered through the theme so the layout gets its usual data; calling
+        // the layout directly 500'd (no request/uri data).
+        return $this->renderTheme('UserModule\\Views\\Account\\twofactor', [
+            'pageTitle'      => 'Two-Factor Authentication',
+            'row'            => $row,
+            'proposedSecret' => $proposedSecret,
+            'qrDataUri'      => \App\Services\TwoFactorService::qrDataUri($otpauth),
         ]);
     }
 

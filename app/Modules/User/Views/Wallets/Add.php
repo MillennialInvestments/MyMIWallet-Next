@@ -137,7 +137,7 @@ if ($accountType === 'addBankAccount') {
     $purchaseType           = $uri->getSegment(2);
     $walletType             = $uri->getSegment(3);
     $addModalTitle          = 'Add New ' . $walletType . ' Wallet';
-    $pageView               = 'User/Wallets/Add/user_fields';
+    $pageView               = 'UserModule\Views\Wallets\Add\user_fields';
     $fieldData = array(
         'errorClass'        => $errorClass,
         'controlClass'      => $controlClass,
@@ -150,7 +150,7 @@ if ($accountType === 'addBankAccount') {
     $purchaseType           = $uri->getSegment(2);
     $walletType             = $uri->getSegment(3);
     $addModalTitle          = 'Add New ' . $walletType . ' Wallet';
-    $pageView               = 'User/Wallets/Add/user_fields';
+    $pageView               = 'UserModule\Views\Wallets\Add\user_fields';
     $fieldData = array(
         'errorClass'        => $errorClass,
         'controlClass'      => $controlClass,

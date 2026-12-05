@@ -48,19 +48,25 @@ class InstitutesController extends BaseUserController
         $this->data['time'] = $this->siteSettings->time;
         $this->data['hostTime'] = $this->siteSettings->hostTime;
         $this->data['cuID'] = $this->cuID;
-        $this->data['cuRole'] = $this->getMyMIUser()->getUserInformation($this->cuID)['cuRole'] ?? 4;
-        $this->data['cuUserType'] = $this->getMyMIUser()->getUserInformation($this->cuID)['cuUserType'] ?? '';
-        $this->data['cuEmail'] = $this->getMyMIUser()->getUserInformation($this->cuID)['cuEmail'] ?? '';
-        $this->data['cuDisplayName'] = $this->getMyMIUser()->getUserInformation($this->cuID)['cuDisplayName'] ?? '';
-        $this->data['cuUsername'] = $this->getMyMIUser()->getUserInformation($this->cuID)['cuUsername'] ?? '';
-        $this->data['cuNameInitials'] = $this->getMyMIUser()->getUserInformation($this->cuID)['cuNameInitials'] ?? '';
-        $this->data['cuKYC'] = $this->getMyMIUser()->getUserInformation($this->cuID)['cuKYC'] ?? '';
-        $this->data['totalAccountBalance'] = $this->getMyMIBudget()->allUserBudgetInfo($this->cuID)['totalAccountBalance'];
-        $this->data['totalAccountBalanceFMT'] = $this->getMyMIBudget()->allUserBudgetInfo($this->cuID)['totalAccountBalanceFMT'];
-        $this->data['cuSolanaDW'] = $this->getMyMIDashboard()->getCryptoAccount($this->cuID, 'Solana')['accountInfo'];
-        $this->data['completedGoals'] = $this->getMyMIDashboard()->dashboardInfo($this->cuID)['progressGoalData']['completions'];
-        $this->data['pendingGoals'] = $this->getMyMIDashboard()->dashboardInfo($this->cuID)['progressGoalData']['goals'];
-        $this->data['promotionalBanners'] = $this->getMyMIDashboard()->dashboardInfo($this->cuID)['promotionalBanners'];
+        // Each value used to repeat a full user/budget/dashboard lookup and read
+        // keys that are missing for new accounts (500 on the staging crawl).
+        $user      = (array) ($this->getMyMIUser()->getUserInformation($this->cuID) ?? []);
+        $budget    = (array) ($this->getMyMIBudget()->allUserBudgetInfo($this->cuID) ?? []);
+        $dashboard = (array) ($this->getMyMIDashboard()->dashboardInfo($this->cuID) ?? []);
+        $solana    = (array) ($this->getMyMIDashboard()->getCryptoAccount($this->cuID, 'Solana') ?? []);
+        $this->data['cuRole'] = $user['cuRole'] ?? 4;
+        $this->data['cuUserType'] = $user['cuUserType'] ?? '';
+        $this->data['cuEmail'] = $user['cuEmail'] ?? '';
+        $this->data['cuDisplayName'] = $user['cuDisplayName'] ?? '';
+        $this->data['cuUsername'] = $user['cuUsername'] ?? '';
+        $this->data['cuNameInitials'] = $user['cuNameInitials'] ?? '';
+        $this->data['cuKYC'] = $user['cuKYC'] ?? '';
+        $this->data['totalAccountBalance'] = $budget['totalAccountBalance'] ?? null;
+        $this->data['totalAccountBalanceFMT'] = $budget['totalAccountBalanceFMT'] ?? null;
+        $this->data['cuSolanaDW'] = $solana['accountInfo'] ?? null;
+        $this->data['completedGoals'] = $dashboard['progressGoalData']['completions'] ?? null;
+        $this->data['pendingGoals'] = $dashboard['progressGoalData']['goals'] ?? null;
+        $this->data['promotionalBanners'] = $dashboard['promotionalBanners'] ?? null;
         $this->data['getIncomeYTDSummary'] = $this->budgetModel->getIncomeYTDSummary($this->cuID);
         $this->data['getExpenseYTDSummary'] = $this->budgetModel->getExpenseYTDSummary($this->cuID);
         return $this->data;

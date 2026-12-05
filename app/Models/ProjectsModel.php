@@ -242,10 +242,14 @@ class ProjectsModel extends Model
 
     public function getFundInvestorProfile($projectId, $userId)
     {
-        return $this->db->table('bf_mdit_investor_profiles')
+        if (! $this->db->tableExists('bf_mdit_investor_profiles')) {
+            return null;
+        }
+        $result = $this->db->table('bf_mdit_investor_profiles')
             ->where('user_id', $userId)
-            ->get()
-            ->getRow();
+            ->get(1);
+
+        return $result === false ? null : $result->getRow();
     }
 
     public function upsertFundInvestorProfile(int $projectId, int $userId, array $data): bool
@@ -375,16 +379,14 @@ class ProjectsModel extends Model
         }
 
         $hasHolders = $this->db->tableExists('bf_projects_fund_holders');
-        $selectCols = 'p.id,
-                p.title,
-                p.description,
-                p.project_type,
-                p.nav_per_unit,
-                p.total_units_issued,
-                p.total_fund_value,
-                p.exchange_enabled,
-                p.linked_token_id,
-                p.ticker';
+        // Fund columns came with later migrations; select only the ones this
+        // database has (the fixed list failed and 500'd /Projects).
+        $have = array_flip($this->db->getFieldNames('bf_projects'));
+        $cols = [];
+        foreach (['id', 'title', 'description', 'project_type', 'nav_per_unit', 'total_units_issued', 'total_fund_value', 'exchange_enabled', 'linked_token_id', 'ticker'] as $col) {
+            $cols[] = isset($have[$col]) ? 'p.' . $col : 'NULL as ' . $col;
+        }
+        $selectCols = implode(', ', $cols);
 
         if ($hasHolders) {
             $selectCols .= ', COUNT(DISTINCT h.user_id) as total_holders';
@@ -398,11 +400,16 @@ class ProjectsModel extends Model
             $builder->join('bf_projects_fund_holders h', 'h.project_id = p.id', 'left');
         }
 
-        return $builder
-            ->where('p.status', 'active')
-            ->groupBy('p.id')
-            ->orderBy('p.created_at', 'DESC')
-            ->limit($limit)->get()->getResultArray();
+        if (isset($have['status'])) {
+            $builder->where('p.status', 'active');
+        }
+        $builder->groupBy('p.id');
+        if (isset($have['created_at'])) {
+            $builder->orderBy('p.created_at', 'DESC');
+        }
+        $result = $builder->limit($limit)->get();
+
+        return $result === false ? [] : $result->getResultArray();
     }
 
     public function getProjectFullDetails(int $projectId): array

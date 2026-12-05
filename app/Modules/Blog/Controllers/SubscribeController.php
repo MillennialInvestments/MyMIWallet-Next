@@ -28,7 +28,10 @@ class SubscribeController extends UserController
 
     public function index()
     {
-        return $this->renderPage('User_Subscribe_Index', 'Automated', 'Subscribe/index');
+        return $this->renderTheme('BlogModule\\Views\\Subscribe\\index', [
+            'layout'    => 'public',
+            'pageTitle' => 'Subscribe | MyMI Wallet',
+        ]);
     }
 
     public function account_manager()

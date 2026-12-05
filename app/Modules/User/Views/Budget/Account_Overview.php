@@ -5,7 +5,8 @@
 // $managementActionItems           = $siteSettings->managementActionItems;
 // log_message('info', 'Budget/Account_Overview L5 - $userBudget: ' . print_r($userBudget, true));
 
-$userBudgetRecords              = $userBudget['userBudgetRecords'];
+$userBudget                     = is_array($userBudget ?? null) ? $userBudget : [];
+$userBudgetRecords              = $userBudget['userBudgetRecords'] ?? [];
 $totalIncome                    = $userBudget['totalIncome'] ?? 0;
 $totalExpenses                  = $userBudget['totalExpense'] ?? 0;
 $totalInvestmentsFMT            = $userBudget['totalInvestmentsFMT'] ?? 'N/A';

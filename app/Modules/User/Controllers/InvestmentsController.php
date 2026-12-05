@@ -700,8 +700,10 @@ class InvestmentsController extends BaseUserController
     
         // Pass other data as needed
         $this->commonData(); // Ensure other necessary data is prepared
-        $this->data['retirementGoals'] = (new \App\Services\Forms\UserPreferenceService())->get((int) ($cuID ?? 0), 'investments.retirement_goals');
-    
+        $goals = (new \App\Services\Forms\UserPreferenceService())->get((int) ($cuID ?? 0), 'investments.retirement_goals');
+        $this->data['retirementGoals'] = $goals;
+        $this->data['retirementData']  = \App\Services\Investments\RetirementProjectionService::project(is_array($goals) ? $goals : []);
+
         return $this->renderTheme('App\Modules\User\Views\Investments\retirement', $this->data);
     }   
 

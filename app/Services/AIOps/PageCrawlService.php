@@ -17,6 +17,16 @@ final class PageCrawlService
     /** Route prefixes that are not pages. */
     private const SKIP_PREFIXES = ['API/', 'APIs/', 'api/', 'Apex/', 'cron', 'Cron', 'webhook', 'Webhook', 'Ops/', 'index.php/', 'healthz', 'csp-report', 'sw.js', 'Auth/provider'];
 
+    /**
+     * Exact paths that are not pages: uptime probes, the bare API root, and
+     * developer-only probes and Shield test forms (Routes.php registers them
+     * outside production only).
+     */
+    private const SKIP_EXACT = ['API', 'health', 'status', 'system/healthz', 'login-shield', 'register-shield'];
+
+    /** Developer-only route prefixes (debug probes, test crashes). */
+    private const SKIP_DEV_PREFIXES = ['Debug/', 'debug/', 'Dev/', 'test/'];
+
     /** Words in a path that mean a GET does something; never crawled. */
     private const ACTION_WORDS = [
         'logout', 'signout', 'sign-out', 'delete', 'remove', 'cancel', 'unsubscribe', 'run', 'sync', 'refresh',
@@ -39,7 +49,10 @@ final class PageCrawlService
             if ($path === '' || str_contains($path, '(') || str_contains($path, '[') || str_contains($path, '*')) {
                 continue;
             }
-            foreach (self::SKIP_PREFIXES as $prefix) {
+            if (in_array($path, self::SKIP_EXACT, true)) {
+                continue;
+            }
+            foreach ([...self::SKIP_PREFIXES, ...self::SKIP_DEV_PREFIXES] as $prefix) {
                 if (str_starts_with($path, $prefix)) {
                     continue 2;
                 }
@@ -61,10 +74,15 @@ final class PageCrawlService
     /**
      * @return array{result: string, reason: string}
      */
-    public static function classify(int $status, string $body, string $location = ''): array
+    public static function classify(int $status, string $body, string $location = '', string $contentType = ''): array
     {
         if ($status >= 500 || $status === 0) {
             return ['result' => 'FAIL', 'reason' => $status === 0 ? 'no response' : 'server error ' . $status];
+        }
+        // JSON and plain-text answers are data endpoints called by pages, not
+        // pages; a short body there is normal. Their 404s mean "nothing found".
+        if (self::isDataResponse($contentType, $body)) {
+            return ['result' => 'PASS', 'reason' => 'data endpoint (' . $status . ')'];
         }
         if ($status === 404) {
             return ['result' => 'FAIL', 'reason' => 'route exists but page 404s (missing handler or view)'];
@@ -86,5 +104,19 @@ final class PageCrawlService
         }
 
         return ['result' => 'PASS', 'reason' => 'ok'];
+    }
+
+    private static function isDataResponse(string $contentType, string $body): bool
+    {
+        $type = strtolower(trim(explode(';', $contentType)[0]));
+        if (in_array($type, ['application/json', 'application/problem+json', 'text/plain'], true)) {
+            return true;
+        }
+        $trim = ltrim($body);
+        if ($type === '' && $trim !== '' && ($trim[0] === '{' || $trim[0] === '[')) {
+            return json_decode($trim) !== null || $trim === 'null';
+        }
+
+        return false;
     }
 }

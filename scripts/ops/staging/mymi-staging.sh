@@ -517,8 +517,43 @@ page_crawl() {
     AIOPS_FORM_TEST_LOGIN="staging-tester@staging.invalid" AIOPS_FORM_TEST_PASSWORD="$tester_pw"
   local args=("--base=https://$HOST"); [ -n "$limit" ] && args+=("--limit=$limit")
   say "page crawl on https://$HOST as staging-tester (revision $(cat "$STG_BASE/current/REVISION" 2>/dev/null || echo '?'))"
+  # Remember where the app log ends, so the errors the crawl causes can be listed after it.
+  local logdir="$STG_BASE/shared/writable/logs" log_before="" lines_before=0 rc=0 log_after emerg_before=0
+  log_before="$(ls -1t "$logdir"/log-* 2>/dev/null | head -1 || true)"
+  [ -n "$log_before" ] && lines_before="$(wc -l < "$log_before")"
+  # Errors that escape the framework (most 500s) go to emergency.log as JSON lines.
+  [ -f "$logdir/emergency.log" ] && emerg_before="$(wc -l < "$logdir/emergency.log")"
   (cd "$STG_BASE/current" && sudo --preserve-env=AIOPS_FORM_TEST_ALLOWED_HOSTS,AIOPS_FORM_TEST_BASIC_AUTH,AIOPS_FORM_TEST_LOGIN,AIOPS_FORM_TEST_PASSWORD \
-    -u "$fpm_user" php spark aiops:page:crawl "${args[@]}")
+    -u "$fpm_user" php spark aiops:page:crawl "${args[@]}") || rc=$?
+  if [ -f "$logdir/emergency.log" ]; then
+    echo "--- 500s logged to emergency.log during the crawl, most frequent first (message | first trace line):"
+    tail -n "+$((emerg_before + 1))" "$logdir/emergency.log" | crawl_emergency_summary | head -60
+  fi
+  log_after="$(ls -1t "$logdir"/log-* 2>/dev/null | head -1 || true)"
+  [ -n "$log_after" ] || { echo "no app log found in $logdir"; return "$rc"; }
+  [ "$log_after" = "$log_before" ] || lines_before=0
+  echo "--- errors the app logged during the crawl ($log_after), most frequent first:"
+  tail -n "+$((lines_before + 1))" "$log_after" | crawl_log_summary | head -60
+  return "$rc"
+}
+
+# Reads emergency.log JSON lines on stdin; prints "count  message | first trace line".
+crawl_emergency_summary() {
+  php -r 'while (($l = fgets(STDIN)) !== false) { $j = json_decode($l, true); if (! is_array($j)) { continue; }
+    $t = explode("\n", (string) ($j["context"]["trace"] ?? ""));
+    echo substr((string) ($j["message"] ?? ""), 0, 220), " | ", substr($t[0] ?? "", 0, 170), "\n"; }' | sort | uniq -c | sort -rn || true
+}
+
+# Reads a CodeIgniter log on stdin; prints "count  LEVEL message  [route]" per distinct error.
+crawl_log_summary() {
+  awk '
+    function flush() { if (m != "") print m r w; m = ""; r = ""; w = "" }
+    /^[A-Z]+ - [0-9-]+ [0-9:]+ --> / { flush() }
+    /^(CRITICAL|ERROR) - / { m = $0; sub(/ - [0-9-]+ [0-9:]+ --> /, " ", m); m = substr(m, 1, 200); next }
+    m != "" && r == "" && /^\[Method: / { r = "  " $0; next }
+    m != "" && w == "" && /^in .* on line [0-9]+/ { w = "  " substr($0, 1, 120); next }
+    END { flush() }
+  ' | sort | uniq -c | sort -rn || true
 }
 
 # Read-only: the tester row and whether the saved password matches it.

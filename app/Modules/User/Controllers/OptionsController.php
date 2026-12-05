@@ -31,14 +31,19 @@ class OptionsController extends BaseUserController
      */
     public function index()
     {
-        $this->setCurrentUser();
-        $data = $this->preparePageData('Investments', 'Options Momentum');
-        $data['page_title'] = 'MyMI Options Opportunity Scanner & Trade Momentum Manager';
+        // setCurrentUser()/preparePageData() do not exist on this controller (500).
+        $data = [
+            'pageTitle'  => 'Options Momentum | MyMI Wallet',
+            'page_title' => 'MyMI Options Opportunity Scanner & Trade Momentum Manager',
+        ];
 
         $userId = (int) ($this->cuID ?? session('user_id') ?? 0);
         $campaignManager = new \App\Services\Options\OptionsCampaignManager();
 
-        $rawPositions = $this->positionModel->getActivePositions($userId);
+        // The options tables come from migration 2026-10-26-000100; show an
+        // empty dashboard rather than a 500 where it has not run.
+        $db = db_connect();
+        $rawPositions = $db->tableExists('bf_options_positions') ? $this->positionModel->getActivePositions($userId) : [];
         $campaigns = [];
         foreach ($rawPositions as $pos) {
             $campaigns[] = $campaignManager->calculateFromPosition($pos);
@@ -46,8 +51,8 @@ class OptionsController extends BaseUserController
 
         $data['activePositions'] = $rawPositions;
         $data['campaigns'] = $campaigns;
-        $data['topOpportunities'] = $this->candidateModel->getTopOpportunities(15);
+        $data['topOpportunities'] = $db->tableExists('bf_options_scan_candidates') ? $this->candidateModel->getTopOpportunities(15) : [];
 
-        return $this->renderTheme('Investments/Options_Momentum_Dashboard', $data);
+        return $this->renderTheme('UserModule\Views\Investments\Options_Momentum_Dashboard', $data);
     }
 }

@@ -343,38 +343,15 @@ class KnowledgebaseController extends BaseUserController
         // Add or merge existing $this->data with new values
         $this->data['cuID']                             = $this->cuID;
         $account                                        = is_array($this->userAccount) ? $this->userAccount : [];
-        if (!empty($account['cuEmail'])) {
-            $this->data['cuRole']                       = $account['cuRole'];
-            $this->data['cuUserType']                   = $account['cuUserType'];
-            $this->data['cuEmail']                      = $account['cuEmail'];
-            $this->data['cuUsername']                   = $account['cuUsername'];
-            $this->data['cuDisplayName']                = $account['cuDisplayName'];
-            $this->data['cuFirstName']                  = $account['cuFirstName'];
-            $this->data['cuMiddleName']                 = $account['cuMiddleName'];
-            $this->data['cuLastName']                   = $account['cuLastName'];
-            $this->data['cuNameSuffix']                 = $account['cuNameSuffix'];
-            $this->data['cuNameInitials']               = $account['cuNameInitials'];
-            $this->data['cuKYC']                        = $account['cuKYC'];
-            $this->data['cuDOB']                        = $account['cuDOB'];
-            $this->data['cuSSN']                        = $account['cuSSN'];
-            $this->data['cuPhone']                      = $account['cuPhone'];
-            $this->data['cuAddress']                    = $account['cuAddress'];
-            $this->data['cuCity']                       = $account['cuCity'];
-            $this->data['cuState']                      = $account['cuState'];
-            $this->data['cuCountry']                    = $account['cuCountry'];
-            $this->data['cuZipCode']                    = $account['cuZipCode'];
-            $this->data['cuMailingAddress']             = $account['cuMailingAddress'];
-            $this->data['cuEmployment']                 = $account['cuEmployment'];
-            $this->data['cuOccupation']                 = $account['cuOccupation'];
-            $this->data['cuSalary']                     = $account['cuSalary'];
-            $this->data['cuProofIdentity']              = $account['cuProofIdentity'];
-            $this->data['cuProofAddress']               = $account['cuProofAddress'];
-            $this->data['cuPublicKey']                  = $account['cuPublicKey'];
-            $this->data['cuPrivateKey']                 = $account['cuPrivateKey'];
-            $this->data['cuReferrer']                   = $account['cuReferrer'];
-            $this->data['cuReferrerCode']               = $account['cuReferrerCode'];
-        } else {
-            
+        // Profile fields the help pages may show. getUserInformation() leaves
+        // keys out for partial profiles (cuNameInitials was missing for the
+        // staging tester and 500'd every page). SSN and wallet keys are never
+        // passed to these views.
+        foreach ([
+            'cuRole', 'cuUserType', 'cuEmail', 'cuUsername', 'cuDisplayName', 'cuFirstName', 'cuMiddleName',
+            'cuLastName', 'cuNameSuffix', 'cuNameInitials', 'cuKYC', 'cuReferrer', 'cuReferrerCode',
+        ] as $key) {
+            $this->data[$key] = $account[$key] ?? null;
         }
 
         return $this->data;

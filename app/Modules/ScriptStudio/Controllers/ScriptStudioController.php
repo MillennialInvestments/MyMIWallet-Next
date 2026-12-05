@@ -43,9 +43,51 @@ class ScriptStudioController extends BaseController
         $this->scriptEngine = new ScriptEngine();
     }
 
+    /**
+     * Scripts belong to whoever created them. index/edit/update used to list
+     * and change every member's scripts, and store() saved created_by from
+     * Shield's user_id(), which is null on this site's login (2026-12-05).
+     */
+    private function currentUserId(): int
+    {
+        return (int) ($this->resolveCurrentUserId() ?? 0);
+    }
+
+    private function tableReady(): bool
+    {
+        return db_connect()->tableExists('bf_script_studio');
+    }
+
+    /** @return array<string, mixed> */
+    private function findOwned(int $id): array
+    {
+        $uid    = $this->currentUserId();
+        $script = $uid > 0 && $this->tableReady() ? $this->scriptModel->where('created_by', $uid)->find($id) : null;
+        if (! $script) {
+            throw PageNotFoundException::forPageNotFound('Script not found');
+        }
+
+        return $script;
+    }
+
+    /** Your own scripts, or anyone's published ones. @return array<string, mixed> */
+    private function findViewable(int $id): array
+    {
+        $script = $this->tableReady() ? $this->scriptModel->find($id) : null;
+        $uid    = $this->currentUserId();
+        if (! $script || ((int) ($script['is_published'] ?? 0) !== 1 && ($uid <= 0 || (int) ($script['created_by'] ?? 0) !== $uid))) {
+            throw PageNotFoundException::forPageNotFound('Script not found');
+        }
+
+        return $script;
+    }
+
     public function index(): string
     {
-        $scripts = $this->scriptModel->orderBy('created_at', 'desc')->findAll();
+        $uid     = $this->currentUserId();
+        $scripts = $uid > 0 && $this->tableReady()
+            ? $this->scriptModel->where('created_by', $uid)->orderBy('created_at', 'desc')->findAll()
+            : [];
 
         return view('App\\Modules\\ScriptStudio\\Views\\index', [
             'scripts'           => $scripts,
@@ -57,7 +99,7 @@ class ScriptStudioController extends BaseController
 
     public function marketplace(): string
     {
-        $scripts = $this->scriptModel
+        $scripts = ! $this->tableReady() ? [] : $this->scriptModel
             ->where('is_published', 1)
             ->orderBy('created_at', 'desc')
             ->findAll();
@@ -84,7 +126,11 @@ class ScriptStudioController extends BaseController
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $payload['created_by'] = user_id() ?? null;
+        $uid = $this->currentUserId();
+        if ($uid <= 0) {
+            return redirect()->to('login');
+        }
+        $payload['created_by'] = $uid;
 
         $this->scriptModel->insert($payload);
 
@@ -93,10 +139,7 @@ class ScriptStudioController extends BaseController
 
     public function edit(int $id): string
     {
-        $script = $this->scriptModel->find($id);
-        if (! $script) {
-            throw PageNotFoundException::forPageNotFound('Script not found');
-        }
+        $script = $this->findOwned($id);
 
         return view('App\\Modules\\ScriptStudio\\Views\\create_edit', [
             'script'           => $this->prepareScriptForForm($script),
@@ -109,10 +152,7 @@ class ScriptStudioController extends BaseController
 
     public function update(int $id)
     {
-        $script = $this->scriptModel->find($id);
-        if (! $script) {
-            throw PageNotFoundException::forPageNotFound('Script not found');
-        }
+        $this->findOwned($id);
 
         $payload = $this->validateAndFormatInput($id);
         if ($payload === null) {
@@ -120,6 +160,7 @@ class ScriptStudioController extends BaseController
         }
 
         $payload['id'] = $id;
+        unset($payload['created_by']);
         $this->scriptModel->save($payload);
 
         return redirect()->to('ScriptStudio')->with('message', 'Script updated successfully.');
@@ -127,10 +168,7 @@ class ScriptStudioController extends BaseController
 
     public function preview(int $id): string
     {
-        $script = $this->scriptModel->find($id);
-        if (! $script) {
-            throw PageNotFoundException::forPageNotFound('Script not found');
-        }
+        $script = $this->findViewable($id);
 
         return view('App\\Modules\\ScriptStudio\\Views\\preview_emulator', [
             'script'              => $script,
@@ -143,10 +181,7 @@ class ScriptStudioController extends BaseController
 
     public function export(int $id, string $format)
     {
-        $script = $this->scriptModel->find($id);
-        if (! $script) {
-            throw PageNotFoundException::forPageNotFound('Script not found');
-        }
+        $script = $this->findViewable($id);
 
         $format = strtolower($format);
         $filename = ($script['slug'] ?? 'script') . '.' . ($format === 'pinescript' ? 'pine' : 'txt');

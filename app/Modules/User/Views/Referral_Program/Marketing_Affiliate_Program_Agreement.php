@@ -1,6 +1,5 @@
 <?php 
-$userAccount                        = $_SESSION['allSessionData']['userAccount'];
-$cuID                               = $userAccount['cuID'];
+$cuID                               = $cuID ?? null;
 ?>
 <style <?= $nonce['style'] ?? '' ?>>
 b>span {font-weight: bold; padding: 3rem 0 0rem !important;}

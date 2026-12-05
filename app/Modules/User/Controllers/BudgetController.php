@@ -887,17 +887,21 @@ $this->trace('[JSON_RESPONSE] ' . __FUNCTION__ . ' accountID=' . $accountId);
     public function accountOverview() {
         log_message('debug', '[BudgetController::METHOD_ENTRY] accountOverview');
         $budgetType = $this->request->getUri()->getSegment(2);
-        $this->data['pageTitle'] = 'Account Overview | MyMI Wallet | The Future of Finance';
-
-        // Get account type and source records
-        $this->data['accountType'] = $budgetType === 'Expenses' ? 'Expense' : $budgetType;
-        $this->data['budgetType'] = $budgetType;
-        $this->data['getSourceRecords'] = $this->getBudgetService()->getSourceRecords($this->cuID, $budgetType);
 
         $common = $this->ensureCommonDataReady();
         if ($common instanceof ResponseInterface) {
             return $common;
         }
+
+        // Set after commonData(), which replaces $this->data.
+        $this->data['pageTitle'] = 'Account Overview | MyMI Wallet | The Future of Finance';
+        $this->data['accountType'] = $budgetType === 'Expenses' ? 'Expense' : $budgetType;
+        $this->data['budgetType'] = $budgetType;
+        $this->data['getSourceRecords'] = $this->getBudgetService()->getSourceRecords($this->cuID, $budgetType);
+        $userBudget = $this->getBudgetService()->getUserBudget($this->cuID) ?: [];
+        $userBudget['userBudgetRecords'] ??= $this->getBudgetService()->getUserBudgetRecords($this->cuID) ?? [];
+        $this->data['userBudget'] = $userBudget;
+
         return $this->renderTheme('App\Modules\User\Views\Budget\Account_Overview', $this->data);
     }
 
@@ -1189,8 +1193,12 @@ $this->trace('[JSON_RESPONSE] ' . __FUNCTION__ . ' accountID=' . $accountId);
         }
     }
 
-    public function details($accountID) {
+    public function details($accountID = null) {
         log_message('debug', '[BudgetController::METHOD_ENTRY] details');
+        if ($accountID === null || $accountID === '') {
+            // Budget/Details with no record id: back to the budget list.
+            return redirect()->to(site_url('Budget'));
+        }
         $this->data['pageTitle'] = 'Account Details & History | MyMI Wallet | The Future of Finance';
 
         $userBudgetRecord = $this->getBudgetService()->getUserBudgetRecord($this->cuID, $accountID);
