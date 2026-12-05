@@ -139,10 +139,18 @@ class ProjectsController extends BaseUserController
         $userId = $this->currentUserId();
         $projectId = $projectId !== null ? (int) $projectId : null;
 
+        // The fund tables come from migrations 2026-03-26-000100..000140, which are
+        // not applied everywhere yet; without them every fund query fails (500).
+        if (! (new ProjectsModel())->fundSchemaReady()) {
+            return redirect()->to(site_url('Projects'))
+                ->with('message', 'The MyMI fund is not open yet.');
+        }
+
         if ($projectId === null) {
             $primary = $this->projectsService->getPrimaryFundProject();
             if (! $primary) {
-                throw PageNotFoundException::forPageNotFound('Primary fund project not found.');
+                return redirect()->to(site_url('Projects'))
+                    ->with('message', 'The MyMI fund is not open yet.');
             }
             $projectId = (int) $primary['id'];
         }

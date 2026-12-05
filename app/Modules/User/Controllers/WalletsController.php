@@ -2740,7 +2740,9 @@ class WalletsController extends BaseUserController
             return $this->add();
         }
 
-        return $this->add();
+        // GET Wallets/Manager rendered the legacy add-wallet modal on its own
+        // (500: CodeIgniter 3 partial). Adding happens from the wallets page.
+        return redirect()->to(site_url('Wallets'));
     }
 
     /**

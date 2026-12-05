@@ -72,11 +72,19 @@ class InstitutesController extends BaseUserController
         return $this->data;
 }
 
+    /** The library was never assigned (the BaseController getter it points to does not exist). */
+    private function institutes(): MyMIInstitutes
+    {
+        return $this->MyMIInstitutes ??= new MyMIInstitutes();
+    }
+
     public function index()
     {
         $this->data['pageTitle'] = 'Financial Institutions | MyMI Wallet | The Future of Finance';
         $this->commonData();
-        $this->data['institutes'] = $this->MyMIInstitutes->getAllInstitutes();
+        $this->data['institutes'] = db_connect()->tableExists('bf_users_financial_institutions')
+            ? $this->institutes()->getAllInstitutes()
+            : [];
         return $this->renderTheme('App\Modules\User\Views\Institutes\index', $this->data);
     }
 
@@ -94,7 +102,7 @@ class InstitutesController extends BaseUserController
                 'experience' => $this->request->getPost('experience'),
                 'fee_structure' => $this->request->getPost('fee_structure')
             ];
-            $this->MyMIInstitutes->registerInstitute($instituteData);
+            $this->institutes()->registerInstitute($instituteData);
             return redirect()->to('/Institutes');
         }
 
@@ -108,7 +116,7 @@ class InstitutesController extends BaseUserController
     {
         $this->data['pageTitle'] = 'View Financial Institution | MyMI Wallet | The Future of Finance';
         $this->commonData();
-        $this->data['institute'] = $this->MyMIInstitutes->getInstitute($id);
+        $this->data['institute'] = $this->institutes()->getInstitute($id);
         return $this->renderTheme('App\Modules\User\Views\Institutes\view', $this->data);
     }
 
@@ -125,19 +133,19 @@ class InstitutesController extends BaseUserController
                 'experience' => $this->request->getPost('experience'),
                 'fee_structure' => $this->request->getPost('fee_structure')
             ];
-            $this->MyMIInstitutes->updateInstitute($id, $instituteData);
+            $this->institutes()->updateInstitute($id, $instituteData);
             return redirect()->to('/Institutes/view/' . $id);
         }
 
         $this->data['pageTitle'] = 'Edit Financial Institution | MyMI Wallet | The Future of Finance';
         $this->commonData();
-        $this->data['institute'] = $this->MyMIInstitutes->getInstitute($id);
+        $this->data['institute'] = $this->institutes()->getInstitute($id);
         return $this->renderTheme('App\Modules\User\Views\Institutes\edit', $this->data);
     }
 
     public function delete($id)
     {
-        $this->MyMIInstitutes->deleteInstitute($id);
+        $this->institutes()->deleteInstitute($id);
         return redirect()->to('/Institutes');
     }
 
@@ -145,7 +153,7 @@ class InstitutesController extends BaseUserController
     {
         $this->data['pageTitle'] = 'Financial Institutions | MyMI Wallet | The Future of Finance';
         $this->commonData();
-        $this->data['institutes'] = $this->MyMIInstitutes->getInstitutesBySpecialty($specialty);
+        $this->data['institutes'] = $this->institutes()->getInstitutesBySpecialty($specialty);
         return $this->renderTheme('App\Modules\User\Views\Institutes\index', $this->data);
     }
 }

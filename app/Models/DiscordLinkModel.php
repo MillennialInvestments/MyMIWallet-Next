@@ -79,20 +79,29 @@ class DiscordLinkModel extends Model
             ->countAllResults() > 0;
     }
 
+    /**
+     * Some databases had an older bf_discord_links without linked_at (the create
+     * migration skips an existing table), so ordering by it failed the query.
+     */
+    private function recencyColumn(): string
+    {
+        return $this->db->fieldExists('linked_at', $this->table) ? 'linked_at' : $this->primaryKey;
+    }
+
     public function findByUserId(?int $userId): ?array
     {
         if (!$userId) {
             return null;
         }
 
-        return $this->where('user_id', $userId)->orderBy('linked_at', 'DESC')->first();
+        return $this->where('user_id', $userId)->orderBy($this->recencyColumn(), 'DESC')->first();
     }
 
     public function findByDiscordId(string $discordId): ?array
     {
         return $this->where('discord_user_id', $discordId)
             ->where('user_id IS NOT NULL', null, false)
-            ->orderBy('linked_at', 'DESC')
+            ->orderBy($this->recencyColumn(), 'DESC')
             ->first();
     }
 }
