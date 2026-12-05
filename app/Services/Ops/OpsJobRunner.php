@@ -39,18 +39,20 @@ class OpsJobRunner
     ];
 
     private string $writePath;
+    private string $rootPath;
     /** @var Closure(string,array):array */
     private Closure $dispatch;
 
     /** @param Closure(string,array):array|null $dispatch */
-    public function __construct(?string $writePath = null, ?Closure $dispatch = null)
+    public function __construct(?string $writePath = null, ?Closure $dispatch = null, ?string $rootPath = null)
     {
         $this->writePath = rtrim($writePath ?? WRITEPATH, '/\\') . '/';
+        $this->rootPath = $rootPath ?? ROOTPATH;
         $this->dispatch  = $dispatch ?? static fn (string $key, array $payload): array => (new OpsJobRegistry())->dispatch($key, $payload);
     }
 
     /**
-     * @return array{status:string, job:string, finished_at:string, summary:string, rc:int}
+     * @return array{status:string, job:string, finished_at:string, summary:string, rc:int, runner_revision:?string}
      */
     public function run(string $job, bool $allowDbMaintenance = false): array
     {
@@ -61,11 +63,14 @@ class OpsJobRunner
             return $this->result($job, 'refused', 'ops.db.maintenance needs --allow-db-maintenance', 2, false);
         }
 
+        // Capture the executing release before dispatch. This identifies the
+        // local runner, not an independently attested remote HTTP target.
+        $runnerRevision = OpsStatusService::readSourceSha($this->rootPath);
         $payload = $job === 'ops.health.check' ? ['hosts' => self::HEALTH_HOSTS] : [];
         try {
             $out = ($this->dispatch)($job, $payload);
         } catch (Throwable $e) {
-            return $this->result($job, 'error', 'failed: ' . get_class($e), 1);
+            return $this->result($job, 'error', 'failed: ' . get_class($e), 1, true, $runnerRevision);
         }
 
         $raw = strtolower((string) ($out['status'] ?? 'ok'));
@@ -73,7 +78,7 @@ class OpsJobRunner
             ? 'error'
             : (in_array($raw, ['degraded', 'attention', 'warn', 'warning'], true) ? 'degraded' : 'ok');
 
-        return $this->result($job, $status, $this->summarize($out), $status === 'error' ? 1 : 0);
+        return $this->result($job, $status, $this->summarize($out), $status === 'error' ? 1 : 0, true, $runnerRevision);
     }
 
     private function summarize(array $out): string
@@ -88,7 +93,7 @@ class OpsJobRunner
         return (new OpsStatusService($this->writePath, null, static fn (): bool => true))->clean(implode(' ', $keys));
     }
 
-    private function result(string $job, string $status, string $summary, int $rc, bool $record = true): array
+    private function result(string $job, string $status, string $summary, int $rc, bool $record = true, ?string $runnerRevision = null): array
     {
         $row = [
             'job'         => $job,
@@ -96,6 +101,7 @@ class OpsJobRunner
             'finished_at' => gmdate('Y-m-d\TH:i:s\Z'),
             'summary'     => $summary,
             'rc'          => $rc,
+            'runner_revision' => $runnerRevision,
         ];
         if ($record) {
             $this->record($row);

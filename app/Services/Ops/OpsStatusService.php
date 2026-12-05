@@ -49,14 +49,18 @@ class OpsStatusService
 
     public function snapshot(): array
     {
+        $revision = $this->revision();
+        $sourceSha = self::readSourceSha($this->rootPath);
+
         return [
             'schema'       => 'mymi_ops_status_v1',
             'generated_at' => gmdate('Y-m-d\TH:i:s\Z', $this->now),
-            'revision'     => $this->revision(),
+            'revision'     => $revision,
+            'source_sha'   => $sourceSha,
             'db'           => $this->db(),
             'emergency'    => $this->emergency(),
             'app_log'      => $this->appLog(),
-            'jobs'         => $this->jobs(),
+            'jobs'         => $this->jobs($sourceSha),
             'docs_gaps'    => $this->docsGaps(),
         ];
     }
@@ -70,6 +74,19 @@ class OpsStatusService
         $sha = strtolower(trim($raw));
 
         return preg_match('/^[0-9a-f]{7,40}$/', $sha) ? substr($sha, 0, 12) : null;
+    }
+
+    /** Only a complete immutable Git SHA is sufficient for exact-release evidence. */
+    public static function readSourceSha(string $rootPath): ?string
+    {
+        $raw = @file_get_contents(rtrim($rootPath, '/\\\\') . '/REVISION', false, null, 0, 256);
+
+        return self::validSourceSha(is_string($raw) ? strtolower(trim($raw)) : null);
+    }
+
+    private static function validSourceSha($value): ?string
+    {
+        return is_string($value) && preg_match('/^[0-9a-f]{40}$/D', $value) === 1 ? $value : null;
     }
 
     private function db(): array
@@ -202,24 +219,30 @@ class OpsStatusService
     }
 
     /** Last-run files from `php spark ops:job:run` (writable/ops/last-run/<job>.json). */
-    private function jobs(): array
+    private function jobs(?string $sourceSha): array
     {
         $out = [];
         foreach (self::JOB_MAX_GAP_HOURS as $key => $maxGap) {
             $file = $this->writePath . 'ops/last-run/' . $key . '.json';
             $row = is_file($file) ? json_decode((string) @file_get_contents($file, false, null, 0, 65536), true) : null;
             if (! is_array($row)) {
-                $out[] = ['job' => $key, 'last_status' => null, 'finished_at' => null, 'hours_since' => null, 'max_gap_hours' => $maxGap];
+                $out[] = ['job' => $key, 'last_status' => null, 'finished_at' => null, 'hours_since' => null, 'max_gap_hours' => $maxGap, 'runner_revision' => null, 'runner_revision_state' => 'unknown'];
                 continue;
             }
             $finished = strtotime((string) ($row['finished_at'] ?? ''));
             $status = in_array($row['status'] ?? null, ['ok', 'degraded', 'error'], true) ? $row['status'] : 'unknown';
+            $runnerRevision = self::validSourceSha($row['runner_revision'] ?? null);
+            $revisionState = $sourceSha === null || $runnerRevision === null
+                ? 'unknown'
+                : ($sourceSha === $runnerRevision ? 'current' : 'stale');
             $out[] = [
                 'job'           => $key,
                 'last_status'   => $status,
                 'finished_at'   => $finished ? gmdate('Y-m-d\TH:i:s\Z', $finished) : null,
                 'hours_since'   => $finished ? round(($this->now - $finished) / 3600, 1) : null,
                 'max_gap_hours' => $maxGap,
+                'runner_revision' => $runnerRevision,
+                'runner_revision_state' => $revisionState,
             ];
         }
 
