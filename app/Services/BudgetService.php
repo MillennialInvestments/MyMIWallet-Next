@@ -1761,7 +1761,9 @@ class BudgetService
             // such as 25/01/2026 read as m/d/Y used to roll over to 2028-01-01.
             $dueDate = self::parseDueDate((string) ($account['due_date'] ?? ''));
             if ($dueDate === null) {
-                log_message('error', 'BudgetService - Missing or invalid due_date for account ID: ' . ($account['id'] ?? 'UNKNOWN'));
+                // A card without a due date is ordinary user data; logging it as an
+                // error flooded the log (38 accounts x every budget page view).
+                log_message('debug', 'BudgetService - Missing or invalid due_date for account ID: ' . ($account['id'] ?? 'UNKNOWN'));
                 $dueDate = (new DateTime())->modify('first day of next month')->modify('+14 days');
             }
             $anchorDay = (int) $dueDate->format('j');

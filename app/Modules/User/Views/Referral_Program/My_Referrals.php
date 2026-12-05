@@ -38,7 +38,7 @@ $viewData                               = array(
             <div class="nk-block pt-3">
                 <div class="row">
                     <div class="col-12">
-                        <?php $this->load->view('Referral_Program/My_Referrals/referral_overview', $viewData); ?>
+                        <?= view('UserModule\Views\Referral_Program\My_Referrals\referral_overview', $viewData); ?>
                     </div>
                 </div>
             </div>
