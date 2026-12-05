@@ -114,7 +114,9 @@ class ReferralModel extends Model
         }
 
         $builder = $this->db->table('bf_users_referrals')
-            ->select('COUNT(*) as count, signup_date')
+            // Select the grouped expression (MySQL ONLY_FULL_GROUP_BY rejected
+            // the bare signup_date and 500'd Referrals pages).
+            ->select('COUNT(*) as count, DATE(signup_date) as signup_date')
             ->where(['referrer_code' => $cuReferrerCode, 'active' => 1]);
 
         $this->applyDeletedAtFilter($builder, 'bf_users_referrals');

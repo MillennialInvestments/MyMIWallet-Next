@@ -110,8 +110,21 @@ class ProjectsModel extends Model
         return $this->pending()->orderBy('created_at', 'desc')->findAll(20);
     }
 
+    /** True once the fund migrations (2026-03-26-000100..000140) are applied. */
+    public function fundSchemaReady(): bool
+    {
+        return $this->db->fieldExists('is_system', $this->table)
+            && $this->db->fieldExists('project_type', $this->table)
+            && $this->db->tableExists('bf_projects_fund_holders')
+            && $this->db->tableExists('bf_projects_fund_audit_logs');
+    }
+
     public function getPrimarySystemProject(): ?array
     {
+        if (! $this->fundSchemaReady()) {
+            return null;
+        }
+
         return $this->where('status', 'active')
             ->where('is_active', 1)
             ->where('is_system', 1)

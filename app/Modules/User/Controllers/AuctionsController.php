@@ -18,7 +18,7 @@ class AuctionsController extends BaseUserController
         $this->bidModel  = new AuctionBidModel();
     }
 
-    public function index(): ResponseInterface
+    public function index(): ResponseInterface|string
     {
         $data = [
             'liveLots'      => $this->lotModel->getLiveWithFMV(),
@@ -29,7 +29,7 @@ class AuctionsController extends BaseUserController
         return $this->renderTheme('UserModule\Views\Auctions\index', $data);
     }
 
-    public function item(int $itemId): ResponseInterface
+    public function item(int $itemId): ResponseInterface|string
     {
         $item = $this->itemModel->getWithLotAndFMV($itemId);
         if (! $item) {
