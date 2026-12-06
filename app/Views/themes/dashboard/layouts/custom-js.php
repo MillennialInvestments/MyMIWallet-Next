@@ -191,12 +191,12 @@ if ($useGoogleAnalytics ?? true) {
     <!-- Alerts page DataTables and polling are initialized in app/Modules/Management/Views/Alerts/index.php. -->
 <?php endif; ?>
 <?php if ($pageURIA === 'Budget') : ?>
-    <script type="module" src="<?= base_url('assets/js/app/budget-dashboard.js'); ?>" <?= $nonce['script'] ?? '' ?> defer></script>
+    <script type="module" src="<?= '/assets/js/app/budget-dashboard.js'; ?>" <?= $nonce['script'] ?? '' ?> defer></script>
 <?php endif; ?>
 
 
 <?php if (ENVIRONMENT !== 'production') : ?>
-    <script src="<?= base_url('assets/js/dev-html-guard.js'); ?>" <?= $nonce['script'] ?? '' ?> defer></script>
+    <script src="<?= '/assets/js/dev-html-guard.js'; ?>" <?= $nonce['script'] ?? '' ?> defer></script>
 <?php endif; ?>
 
 <script <?= $nonce['script'] ?? '' ?>>

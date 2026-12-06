@@ -17,7 +17,7 @@
         <meta name="csrf-header" content="<?= esc(config('Security')->headerName ?? 'X-CSRF-TOKEN', 'attr') ?>">
         <meta name="csrf-token"  content="<?= esc(csrf_hash(), 'attr') ?>">
     <?php endif; ?>
-    <script src="<?= base_url('assets/js/csrf-shim.js') ?>" <?= $nonce['script'] ?? '' ?>></script>
+    <script src="<?= '/assets/js/csrf-shim.js' ?>" <?= $nonce['script'] ?? '' ?>></script>
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#0ea5e9">
     <script <?= $nonce['script'] ?? '' ?>>
@@ -40,7 +40,7 @@
     }
     </script>
     <?php if (ENVIRONMENT !== 'production'): ?>
-        <script src="<?= base_url('assets/js/dev-html-guard.js') ?>" defer></script>
+        <script src="<?= '/assets/js/dev-html-guard.js' ?>" defer></script>
         <!-- Clarity tracking code for https://mymiwallet.com/ -->
         <script<?= script_nonce_attr() ?>>
             (function(c,l,a,r,i,t,y){

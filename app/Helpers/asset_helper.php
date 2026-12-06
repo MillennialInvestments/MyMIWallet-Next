@@ -81,19 +81,20 @@ if (! function_exists('vite_tags')) {
         }
 
         $chunk = $manifest[$tsEntry];
+        $nonceAttr = $resolveNonce();
         $out   = '';
 
         // CSS
         if (! empty($chunk['css']) && is_array($chunk['css'])) {
             foreach ($chunk['css'] as $css) {
-                $out .= '<link rel="stylesheet" href="' . base_url('assets/build/' . ltrim($css, '/')) . '">' . PHP_EOL;
+                $out .= '<link rel="stylesheet" href="' . ('/assets/build/' . ltrim($css, '/')) . '">' . PHP_EOL;
             }
         }
 
         // JS
         if (! empty($chunk['file'])) {
             $out .= '<script type="module" src="'
-                 . base_url('assets/build/' . ltrim($chunk['file'], '/'))
+                 . ('/assets/build/' . ltrim($chunk['file'], '/'))
                  . '"'
                  . $nonceAttr
                  . '></script>';

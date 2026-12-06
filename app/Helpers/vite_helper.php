@@ -136,14 +136,14 @@ if (! function_exists('vite_tags')) {
         // CSS first (if any)
         if ($includeCss && ! empty($record['css']) && is_array($record['css'])) {
             foreach ($record['css'] as $css) {
-                $href = site_url('assets/build/' . ltrim($css, '/'));
+                $href = '/assets/build/' . ltrim($css, '/');
                 $out .= '<link rel="stylesheet" href="' . esc($href, 'attr') . '">' . PHP_EOL;
             }
         }
 
         // Then JS file for the entry
         if (! empty($record['file'])) {
-            $src = site_url('assets/build/' . ltrim($record['file'], '/'));
+            $src = '/assets/build/' . ltrim($record['file'], '/');
             $out .= '<script type="module" src="' . esc($src, 'attr') . '" ' . $attr . '></script>' . PHP_EOL;
         }
 
