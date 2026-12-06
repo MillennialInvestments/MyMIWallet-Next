@@ -878,7 +878,16 @@ class MyMIInvestments
             return 'score_total';
         }
 
-        return in_array('score', $columns, true) ? 'score' : 'confidence_score';
+        if (in_array('score', $columns, true)) {
+            return 'score';
+        }
+
+        if (in_array('confidence_score', $columns, true)) {
+            return 'confidence_score';
+        }
+
+        // An unknown schema must not produce a query against an invented column.
+        throw new \UnexpectedValueException('Squeeze scorecard schema has no supported score column');
     }
 
     private function getSqueezeColumns(\CodeIgniter\Database\BaseConnection $db): array
