@@ -17,7 +17,9 @@ final class CspViewEventBindingsTest extends CIUnitTestCase
     public function testDealFinderUsesExplicitActionsForAllExistingControls(): void
     {
         $source = (string) file_get_contents(APPPATH . 'Modules/Management/Views/Projects/_deal_finder.php');
-        $this->assertDoesNotMatchRegularExpression("~\\\\bonclick\\\\s*=\\\\s*[\"']~i", $source);
+        $pattern = '~\bonclick\s*=~i';
+        $this->assertMatchesRegularExpression($pattern, '<button onclick="run()">');
+        $this->assertDoesNotMatchRegularExpression($pattern, $source);
         foreach (['max-price' => 4, 'min-sqft' => 3, 'target-zip' => 5, 'search-expanded' => 1, 'queue-static' => 1, 'queue-result' => 1] as $action => $count) {
             $this->assertSame($count, substr_count($source, 'data-df-action="' . $action . '"'), $action);
             $this->assertStringContainsString("case '" . $action . "':", $source);
