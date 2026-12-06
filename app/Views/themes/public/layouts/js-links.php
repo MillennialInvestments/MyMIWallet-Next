@@ -16,8 +16,7 @@ $scriptNonceAttr  = '';
   window.__CSP_NONCE__ = window.__CSP_NONCE__ || <?= json_encode($scriptNonceValue) ?>;
 </script>
 
-<!-- Core deps (jQuery first, non-deferred) -->
-<script src="<?= '/assets/vendor/jquery/jquery-3.6.0.min.js'; ?>"></script>
+<!-- jQuery is loaded once in the header before body view scripts. -->
 
 <!-- Bootstrap 5 bundle (deferred) -->
 <script src="<?= '/assets/vendor/bootstrap5/bootstrap.bundle.min.js'; ?>"></script>

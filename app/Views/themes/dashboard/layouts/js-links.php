@@ -13,10 +13,8 @@ if (!$scriptNonceValue && is_string($scriptNonceAttr) && $scriptNonceAttr !== ''
 }
 $debugSidebar = isset($siteSettings) ? ($siteSettings->debug ?? 0) : 0;
 $subViewData = $subViewData ?? [];
-// 1) jQuery FIRST (NO defer)
+// jQuery is loaded once in the header before body view scripts.
 ?>
-<script src="<?= '/assets/vendor/jquery/jquery-3.6.0.min.js'; ?>" <?= $scriptNonceAttr ?>></script>
-
 <?php // 2) Bootstrap bundle & core helpers (can stay deferred) ?>
 <script src="<?= '/assets/vendor/bootstrap5/bootstrap.bundle.min.js'; ?>" <?= $scriptNonceAttr ?>></script>
 <script <?= $scriptNonceAttr ?>>
