@@ -1127,7 +1127,7 @@ $this->trace('[JSON_RESPONSE] ' . __FUNCTION__ . ' accountID=' . $accountId);
         log_message('debug', '[BudgetController::METHOD_ENTRY] bulkDelete');
         $ids = $this->request->getPost('ids');
 
-        if ($this->getBudgetService()->bulkDelete($ids)) {
+        if ($this->getBudgetService()->bulkDelete($ids, $this->resolveAuthenticatedUserId())) {
             $this->invalidateCrudCache(array_filter([
                 'budget',
                 $this->cuID ? 'user:' . $this->cuID : null,
@@ -1143,7 +1143,7 @@ $this->trace('[JSON_RESPONSE] ' . __FUNCTION__ . ' accountID=' . $accountId);
         $ids = $this->request->getPost('ids');
         $status = $this->request->getPost('status');
 
-        if ($this->getBudgetService()->bulkUpdateStatus($ids, $status)) {
+        if ($this->getBudgetService()->bulkUpdateStatus($ids, $status, $this->resolveAuthenticatedUserId())) {
             $this->invalidateCrudCache(array_filter([
                 'budget',
                 $this->cuID ? 'user:' . $this->cuID : null,
