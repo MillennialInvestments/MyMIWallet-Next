@@ -75,19 +75,26 @@ final class SameOriginThemeAssetsTest extends CIUnitTestCase
                 'csp' => ['script' => ''],
                 'cspNonce' => '',
             ]);
-            preg_match_all('/<link\\b[^>]*\\bhref="([^"]+)"/i', $html, $matches);
-            $this->assertNotEmpty($matches[1], $theme);
-            $assets = array_values(array_filter($matches[1], static fn (string $url): bool => str_contains($url, '/assets/')));
+            // The browser interprets HTML entities in href attributes. Inspect
+            // those decoded values, not the serialized PHP-escaped markup.
+            $document = new \DOMDocument();
+            $this->assertTrue($document->loadHTML($html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING), $theme);
+            $assets = [];
+            foreach ($document->getElementsByTagName('link') as $link) {
+                if (strtolower($link->getAttribute('rel')) !== 'stylesheet') {
+                    continue;
+                }
+                $url = $link->getAttribute('href');
+                $this->assertStringStartsWith('/assets/', $url, $theme);
+                $assets[] = $url;
+            }
             $this->assertNotEmpty($assets, $theme);
 
-            foreach ($assets as $url) {
-                $this->assertStringStartsWith('/assets/', $url, $theme);
-            }
-
-            $this->assertStringContainsString('/assets/css/mymiwallet.mobile.css?v=', $html);
+            $stylesheetUrls = implode("\n", $assets);
+            $this->assertMatchesRegularExpression('~^/assets/css/mymiwallet\\.mobile\\.css\\?v=[0-9]+$~m', $stylesheetUrls);
             if ($theme === 'public') {
-                $this->assertStringContainsString('/assets/css/mymi-homepage.css?v=', $html);
-                $this->assertStringContainsString('/assets/css/dashlite3.css?ver=3.0.2', $html);
+                $this->assertMatchesRegularExpression('~^/assets/css/mymi-homepage\\.css\\?v=[0-9]+$~m', $stylesheetUrls);
+                $this->assertContains('/assets/css/dashlite3.css?ver=3.0.2', $assets);
             }
         }
     }
