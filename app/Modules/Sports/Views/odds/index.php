@@ -28,6 +28,7 @@ $cell = static function (?array $b, string $side): string {
     ]) ?>
 
     <p class="small text-muted">Lines last pulled <?= $lastFetched !== null ? esc($lastFetched) . ' UTC' : 'never' ?>. They refresh automatically every Saturday, and from a player's page with "Refresh live lines".</p>
+    <?= view('App\\Modules\\Sports\\Views\\_credits', ['credits' => $credits ?? null]) ?>
 
     <?php if ($games === []): ?>
         <div class="alert alert-info">No upcoming lines are stored right now. Lines appear here once the next games are posted.</div>

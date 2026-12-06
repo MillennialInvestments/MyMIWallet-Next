@@ -51,8 +51,11 @@ final class GameLinesService
     /** @var callable(string):array{status:int, body:string, headers:array<string,string>} */
     private $http;
 
-    public function __construct(private readonly BaseConnection $db, private readonly string $apiKey = '', ?callable $http = null)
+    private readonly OddsApiBudget $budget;
+
+    public function __construct(private readonly BaseConnection $db, private readonly string $apiKey = '', ?callable $http = null, ?OddsApiBudget $budget = null)
     {
+        $this->budget = $budget ?? OddsApiBudget::fromEnv($db);
         $this->http = $http ?? static function (string $url): array {
             $client = \Config\Services::curlrequest(['timeout' => 30, 'connect_timeout' => 10, 'http_errors' => false]);
             try {
@@ -62,7 +65,12 @@ final class GameLinesService
                 throw new RuntimeException('Request to ' . (string) parse_url($url, PHP_URL_HOST) . ' failed: ' . preg_replace('/apiKey=[^&\s]+/', 'apiKey=***', $e->getMessage()));
             }
 
-            return ['status' => $res->getStatusCode(), 'body' => (string) $res->getBody(), 'headers' => ['x-requests-remaining' => $res->hasHeader('x-requests-remaining') ? $res->getHeaderLine('x-requests-remaining') : '']];
+            $headers = [];
+            foreach (['x-requests-remaining', 'x-requests-used', 'x-requests-last'] as $h) {
+                $headers[$h] = $res->hasHeader($h) ? $res->getHeaderLine($h) : '';
+            }
+
+            return ['status' => $res->getStatusCode(), 'body' => (string) $res->getBody(), 'headers' => $headers];
         };
     }
 
@@ -99,7 +107,7 @@ final class GameLinesService
                 continue;
             }
             try {
-                $events = $this->json(self::ODDS_BASE . $cfg['key'] . '/events?' . http_build_query(['apiKey' => $this->apiKey, 'dateFormat' => 'iso', 'commenceTimeTo' => $to]));
+                $events = $this->json(self::ODDS_BASE . $cfg['key'] . '/events?' . http_build_query(['apiKey' => $this->apiKey, 'dateFormat' => 'iso', 'commenceTimeTo' => $to]), $sport);
                 $soon = array_filter((array) $events['data'], static fn ($e) => strtotime((string) ($e['commence_time'] ?? '')) > time());
                 if ($soon === []) {
                     $out[strtolower($sport)] = 'no games in the next ' . $hours . 'h';
@@ -113,10 +121,16 @@ final class GameLinesService
 
                     continue;
                 }
+                $ok = $this->budget->allows(count($cfg['markets']), $reserve);
+                if (! $ok['ok']) {
+                    $out[strtolower($sport)] = 'skipped: ' . ($ok['reason'] === 'monthly_pace' ? 'monthly credit pace' : 'credit reserve');
+
+                    continue;
+                }
                 $odds = $this->json(self::ODDS_BASE . $cfg['key'] . '/odds?' . http_build_query([
                     'apiKey' => $this->apiKey, 'markets' => implode(',', $cfg['markets']), 'bookmakers' => implode(',', self::BOOKMAKERS),
                     'oddsFormat' => 'american', 'dateFormat' => 'iso', 'commenceTimeTo' => $to,
-                ]));
+                ]), $sport);
                 if ($odds['remaining'] !== '') {
                     $remaining = (float) $odds['remaining'];
                     $out['credits_remaining'] = $odds['remaining'];
@@ -460,10 +474,13 @@ final class GameLinesService
     }
 
     /** @return array{data:mixed, remaining:string} */
-    private function json(string $url): array
+    private function json(string $url, ?string $sport = null): array
     {
         $res = ($this->http)($url);
         $host = (string) parse_url($url, PHP_URL_HOST);
+        if ($host === (string) parse_url(self::ODDS_BASE, PHP_URL_HOST)) {
+            $this->budget->record('gamelines', $sport, (array) ($res['headers'] ?? []));
+        }
         if ($res['status'] !== 200) {
             throw new RuntimeException('HTTP ' . $res['status'] . ' from ' . $host);
         }
