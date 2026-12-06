@@ -277,7 +277,7 @@ final class PropLinesService
     /**
      * Latest upcoming lines for a player, one per market (preferred book first).
      *
-     * @return array{opponent:?string, commence_time:?string, bookmaker:?string, fetched_at:?string, lines:list<array{market:string,line:float,over_odds:?int,under_odds:?int}>}|null
+     * @return array{opponent:?string, commence_time:?string, bookmaker:?string, fetched_at:?string, lines:list<array{market:string,bookmaker:string,line:float,over_odds:?int,under_odds:?int}>}|null
      */
     public function upcomingFor(string $playerName, ?string $team = null, ?string $eventId = null): ?array
     {
@@ -323,6 +323,7 @@ final class PropLinesService
             if (isset($best[$m])) {
                 $lines[] = [
                     'market'     => $m,
+                    'bookmaker'  => $best[$m]['bookmaker'],
                     'line'       => (float) $best[$m]['line'],
                     'over_odds'  => $best[$m]['over_odds'] !== null ? (int) $best[$m]['over_odds'] : null,
                     'under_odds' => $best[$m]['under_odds'] !== null ? (int) $best[$m]['under_odds'] : null,

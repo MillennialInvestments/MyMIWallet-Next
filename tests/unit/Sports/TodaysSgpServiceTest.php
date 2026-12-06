@@ -162,4 +162,30 @@ final class TodaysSgpServiceTest extends CIUnitTestCase
         $this->assertSame('FanDuel', array_column($board['singles'], null, 'selection')['Total A']['book']);
     }
 
+    public function testPropLegUsesSelectedQuoteNotPlayerLevelBook(): void
+    {
+        helper('url');
+        $utc = '2025-12-07 18:00:00';
+        $pick = [
+            'event_id' => 'a', 'player' => ['id' => 1, 'full_name' => 'Test Player'],
+            'away_team' => 'Away a', 'home_team' => 'Home a', 'commence_time' => $utc,
+            'bookmaker' => 'draftkings',
+            'best' => ['market' => 'rush_yds', 'side' => 'over', 'line' => 68.5,
+                'odds' => 120, 'model_prob' => 0.60, 'market_prob' => 0.45,
+                'ev_per_dollar' => 0.32, 'bookmaker' => 'fanduel'],
+        ];
+        $prop = TodaysSgpService::fromPropPick($pick);
+        $this->assertNotNull($prop);
+        $this->assertSame('fanduel', $prop['book_key']);
+        $this->assertSame('FanDuel', $prop['book']);
+        $game = $this->game('NFL', 'a', $utc);
+        $side = $this->leg('NFL', 'a', 'side', 'side:a', 'Side A', 120, 0.60, $utc);
+        $this->assertSame([], TodaysSgpService::build([$prop, $side], [$game], $this->now)['parlays']);
+        $side['book_key'] = 'fanduel';
+        $side['book'] = 'FanDuel';
+        $this->assertCount(1, TodaysSgpService::build([$prop, $side], [$game], $this->now)['parlays']);
+        unset($pick['best']['bookmaker']);
+        $this->assertNull(TodaysSgpService::fromPropPick($pick));
+    }
+
 }

@@ -92,7 +92,7 @@ final class GoldilocksEngineTest extends CIUnitTestCase
     {
         $games = $this->games();
         $lines = [
-            ['market' => 'rush_yds', 'line' => 68.5, 'over_odds' => -110, 'under_odds' => -110],   // soft line vs bottom D: value over
+            ['market' => 'rush_yds', 'line' => 68.5, 'over_odds' => -110, 'under_odds' => -110, 'bookmaker' => 'fanduel'],   // soft line vs bottom D: value over
             ['market' => 'rush_yds', 'line' => 20.5, 'over_odds' => -2000, 'under_odds' => 1000], // near-certain: too safe
             ['market' => 'rec_yds', 'line' => 45.5, 'over_odds' => 300, 'under_odds' => -400],    // long shot over
         ];
@@ -101,6 +101,9 @@ final class GoldilocksEngineTest extends CIUnitTestCase
         $this->assertNotNull($r['best']);
         $this->assertSame('rush_yds', $r['best']['market']);
         $this->assertSame(68.5, $r['best']['line']);
+        $this->assertSame('fanduel', $r['best']['bookmaker']);
+        $missing = GoldilocksEngine::scoreSide($r['projections']['rush_yds'], $games, ['line' => 68.5, 'over_odds' => null, 'under_odds' => -110, 'bookmaker' => 'draftkings'], 'over');
+        $this->assertNull($missing['bookmaker']);
         $this->assertSame('over', $r['best']['side']);
         $this->assertGreaterThanOrEqual(GoldilocksEngine::MIN_PROB, $r['best']['model_prob']);
         $this->assertLessThanOrEqual(GoldilocksEngine::MAX_PROB, $r['best']['model_prob']);

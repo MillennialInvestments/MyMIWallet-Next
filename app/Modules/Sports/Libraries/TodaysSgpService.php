@@ -136,6 +136,10 @@ final class TodaysSgpService
         if (! is_array($b) || empty($pk['event_id'])) {
             return null;
         }
+        $book = is_string($b['bookmaker'] ?? null) ? strtolower(trim($b['bookmaker'])) : '';
+        if ($book === '') {
+            return null; // no selected, actually offered quote for this slate
+        }
         $label = GoldilocksEngine::marketLabel((string) $b['market']);
         $name = (string) $pk['player']['full_name'];
 
@@ -150,8 +154,8 @@ final class TodaysSgpService
             'bet_type'      => 'Prop',
             'line'          => (float) $b['line'],
             'odds'          => (int) $b['odds'],
-            'book'          => LineShoppingService::bookName((string) ($pk['bookmaker'] ?? '')),
-            'book_key'      => strtolower(trim((string) ($pk['bookmaker'] ?? ''))),
+            'book'          => LineShoppingService::bookName($book),
+            'book_key'      => $book,
             'model_prob'    => (float) $b['model_prob'],
             'market_prob'   => (float) $b['market_prob'],
             'ev_per_dollar' => (float) $b['ev_per_dollar'],
