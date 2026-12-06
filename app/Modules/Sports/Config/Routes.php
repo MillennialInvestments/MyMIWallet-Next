@@ -140,6 +140,8 @@ $betsGroups = ['My-Bets', 'my-bets'];
 foreach ($betsGroups as $group) {
     $routes->group($group, ['namespace' => 'App\Modules\Sports\Controllers', 'filter' => ['login', 'noStore']], static function ($routes) {
         $routes->get('/', 'SportsController::tracker');
+        $routes->get('Todays-SGPs', 'SportsController::todaysSgps');
+        $routes->get('todays-sgps', 'SportsController::todaysSgps');
         $routes->post('Create', 'SportsController::createBet');
         $routes->post('create', 'SportsController::createBet');
         $routes->post('UpdateStatus/(:num)', 'SportsController::updateBetStatus/$1');

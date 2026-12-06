@@ -29,6 +29,13 @@ CSS;
 .sports-tabs-scroll { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
 .sports-tabs-scroll .nav-link { white-space: nowrap; }
 .sports-demo-banner { border-left: 4px solid var(--bs-warning, #ffc107); }
+.min-w-0 { min-width: 0; }
+.sports-pick-row:last-child { border-bottom: 0 !important; }
+.sports-day-heading { letter-spacing: .03em; }
+.sports-game-toggle { cursor: pointer; list-style: none; }
+.sports-game-toggle::-webkit-details-marker { display: none; }
+.sports-game-toggle .sports-caret { transition: transform .15s; }
+details[open] > .sports-game-toggle .sports-caret { transform: rotate(90deg); }
 @media (max-width: 991.98px) {
 <?= $stackRules('sports-stack-lg') ?>
     #sports-goldilocks-form button[type=submit] { width: 100%; }

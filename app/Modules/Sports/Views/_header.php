@@ -66,6 +66,11 @@ $disclaimer = \App\Modules\Sports\Libraries\SportsPropsService::DISCLAIMER;
     <!-- Main Navigation Tabs -->
     <ul class="nav nav-tabs border-bottom mb-3 sports-tabs-scroll" id="sports-main-tabs">
         <li class="nav-item">
+            <a class="nav-link <?= $activeTab === 'todays_sgps' ? 'active fw-bold' : 'text-secondary' ?>" href="<?= site_url('My-Bets/Todays-SGPs') ?>">
+                <i class="bi bi-stars me-1 text-success"></i> Today's SGPs
+            </a>
+        </li>
+        <li class="nav-item">
             <a class="nav-link <?= $activeTab === 'nfl' ? 'active fw-bold' : 'text-secondary' ?>" href="<?= site_url('MyMISports/NFL') ?>">
                 <i class="bi bi-trophy me-1"></i> NFL
             </a>

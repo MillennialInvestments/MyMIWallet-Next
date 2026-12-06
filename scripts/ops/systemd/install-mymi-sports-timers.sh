@@ -6,7 +6,8 @@
 #   sudo bash scripts/ops/systemd/install-mymi-sports-timers.sh --remove   # disable + remove all
 #
 # mymi-sports-stats  daily 08:30 Chicago   php spark sports:import --provider nflverse   (free, one download)
-# mymi-sports-lines  Tue+Sat 10:00 Chicago php spark sports:lines (Odds API, ~3 credits/game, keeps 120 in reserve)
+# mymi-sports-lines  Sat 10:00 Chicago     php spark sports:lines (Odds API NFL props, ~3 credits/game, keeps 120 in reserve)
+# mymi-sports-gamelines daily 09:00 Chicago php spark sports:gamelines (Odds API moneyline/spread/total, 2-3 credits per league with games, keeps 60)
 # mymi-sports-markets hourly               php spark sports:markets (Polymarket + Kalshi public prices, free; settles paper trades)
 # mymi-sports-leagues daily 07:45 Chicago  php spark sports:leagues (NHL + MLB official public APIs, free)
 #
@@ -17,7 +18,7 @@ BASE="${BASE:-/apps/TBI/www/mymiwallet}"
 SRC="$BASE/current/scripts/ops/systemd"
 DST="${DST:-/etc/systemd/system}"
 BACKUP_ROOT="${BACKUP_ROOT:-/apps/TBI/backups/mymi-sports-timers}"
-TIMERS="mymi-sports-stats mymi-sports-lines mymi-sports-markets mymi-sports-leagues"
+TIMERS="mymi-sports-stats mymi-sports-lines mymi-sports-markets mymi-sports-leagues mymi-sports-gamelines"
 APPLY=0; REMOVE=0
 for a in "$@"; do
   case "$a" in

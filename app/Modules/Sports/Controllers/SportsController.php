@@ -7,6 +7,7 @@ namespace App\Modules\Sports\Controllers;
 use App\Controllers\UserController;
 use App\Modules\Sports\Libraries\BettingCalculators;
 use App\Modules\Sports\Libraries\CollegeMatchupEngine;
+use App\Modules\Sports\Libraries\GameLinesService;
 use App\Modules\Sports\Libraries\GamificationLeaderboardService;
 use App\Modules\Sports\Libraries\GoldilocksEngine;
 use App\Modules\Sports\Libraries\LeagueStatsImporter;
@@ -23,6 +24,7 @@ use App\Modules\Sports\Libraries\SoccerSplitsCalculator;
 use App\Modules\Sports\Libraries\SportsBetTrackerService;
 use App\Modules\Sports\Libraries\SportsPropsService;
 use App\Modules\Sports\Libraries\SportsValueFinderService;
+use App\Modules\Sports\Libraries\TodaysSgpService;
 
 /**
  * Read-only NFL running back prop analytics. No wagers are placed, stored or
@@ -652,6 +654,44 @@ class SportsController extends UserController
 
         $result = $this->sports()->simulateCollegeMatch($home, $away, $neutral);
         return $this->response->setJSON($result);
+    }
+
+    /** Today's SGPs: the best same-game parlays and single bets on the next slate, across leagues. */
+    public function todaysSgps()
+    {
+        $league = strtoupper(trim((string) ($this->request->getGet('league') ?? 'ALL')));
+        if ($league !== 'ALL' && ! isset(TodaysSgpService::LEAGUES[$league])) {
+            $league = 'ALL';
+        }
+        $svc = $this->sports();
+        $linesSvc = PropLinesService::fromEnv(db_connect());
+        $gameLines = new GameLinesService(db_connect());
+        $games = $gameLines->upcomingGames();
+        $legs = $gameLines->legs($games);
+        // NFL games that only have player props (no game lines pulled yet) still count.
+        $known = array_flip(array_map(static fn ($g) => $g['sport'] . ':' . $g['event_id'], $games));
+        foreach ($linesSvc->upcomingGames() as $g) {
+            if (! isset($known['NFL:' . $g['event_id']])) {
+                $games[] = ['sport' => 'NFL', 'event_id' => $g['event_id'], 'home_team' => $g['home_team'], 'away_team' => $g['away_team'], 'commence_time' => $g['commence_time']];
+            }
+        }
+        if ($svc->tablesReady()) {
+            foreach ($svc->weeklyPicks($linesSvc) as $pk) {
+                if (($leg = TodaysSgpService::fromPropPick($pk)) !== null) {
+                    $legs[] = $leg;
+                }
+            }
+        }
+        $board = TodaysSgpService::build($legs, $games, null, $league);
+        $all = $league === 'ALL' ? $board : TodaysSgpService::build($legs, $games);
+
+        return $this->renderTheme('App\\Modules\\Sports\\Views\\sgp\\today', [
+            'pageTitle'  => "Today's SGPs",
+            'league'     => $league,
+            'board'      => $board,
+            'counts'     => $all['counts'],
+            'disclaimer' => SportsPropsService::DISCLAIMER,
+        ]);
     }
 
     public function tracker()
