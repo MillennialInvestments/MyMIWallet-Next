@@ -23,7 +23,7 @@ $subViewData = [
                     <form method="get">
                         <div class="form-group">
                             <label for="forecastPeriod">Select Forecast Period:</label>
-                            <select id="forecastPeriod" name="forecastPeriod" class="form-control" onchange="this.form.submit()">
+                            <select id="forecastPeriod" name="forecastPeriod" class="form-control">
                                 <?php foreach ($forecastYears as $year): ?>
                                     <option value="<?= $year ?>" <?= $forecastPeriod == $year ? 'selected' : '' ?>><?= $year ?> Year<?= $year > 1 ? 's' : '' ?></option>
                                 <?php endforeach; ?>
@@ -202,6 +202,10 @@ $subViewData = [
     </div>
 </div>
 <script <?= $nonce['script'] ?? '' ?>>
+    document.getElementById('forecastPeriod')?.addEventListener('change', function () {
+        this.form?.submit();
+    });
+
     $(document).ready(function() {
         initDataTableSafe($(".financialForecastTable"),{
             "order": [[ 0, "asc" ]],     

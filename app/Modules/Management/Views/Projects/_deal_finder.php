@@ -115,10 +115,10 @@ $urls = $finderData['platform_urls'] ?? [];
                 <input type="number" step="1000" min="5000" max="250000" name="max_price" id="dfMaxPrice" class="form-control" value="50000">
               </div>
               <div class="btn-group btn-group-sm w-100 mt-1" role="group">
-                <button type="button" class="btn btn-xs btn-outline-secondary" onclick="setMaxPrice(35000)">$35k</button>
-                <button type="button" class="btn btn-xs btn-outline-success active" onclick="setMaxPrice(50000)">$50k Target</button>
-                <button type="button" class="btn btn-xs btn-outline-secondary" onclick="setMaxPrice(75000)">$75k</button>
-                <button type="button" class="btn btn-xs btn-outline-secondary" onclick="setMaxPrice(100000)">$100k</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary" data-df-action="max-price" data-df-value="35000">$35k</button>
+                <button type="button" class="btn btn-xs btn-outline-success active" data-df-action="max-price" data-df-value="50000">$50k Target</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary" data-df-action="max-price" data-df-value="75000">$75k</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary" data-df-action="max-price" data-df-value="100000">$100k</button>
               </div>
             </div>
 
@@ -130,9 +130,9 @@ $urls = $finderData['platform_urls'] ?? [];
               </div>
               <input type="number" step="50" min="500" max="10000" name="min_sqft" id="dfMinSqft" class="form-control form-control-sm" value="1700">
               <div class="btn-group btn-group-sm w-100 mt-1" role="group">
-                <button type="button" class="btn btn-xs btn-outline-secondary" onclick="setMinSqft(1500)">1,500+</button>
-                <button type="button" class="btn btn-xs btn-outline-primary active" onclick="setMinSqft(1700)">1,700+ Target</button>
-                <button type="button" class="btn btn-xs btn-outline-secondary" onclick="setMinSqft(2000)">2,000+</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary" data-df-action="min-sqft" data-df-value="1500">1,500+</button>
+                <button type="button" class="btn btn-xs btn-outline-primary active" data-df-action="min-sqft" data-df-value="1700">1,700+ Target</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary" data-df-action="min-sqft" data-df-value="2000">2,000+</button>
               </div>
             </div>
 
@@ -171,11 +171,11 @@ $urls = $finderData['platform_urls'] ?? [];
                 <span class="text-muted small" style="font-size:0.7rem;">HUD Priority</span>
               </div>
               <div class="d-flex flex-wrap gap-1">
-                <button type="button" class="btn btn-xs btn-outline-dark" onclick="setTargetZip('71111', 'Bossier City')">71111 (Bossier)</button>
-                <button type="button" class="btn btn-xs btn-outline-dark" onclick="setTargetZip('71112', 'Bossier City')">71112 (South Bossier)</button>
-                <button type="button" class="btn btn-xs btn-outline-dark" onclick="setTargetZip('71101', 'Shreveport')">71101 (Downtown)</button>
-                <button type="button" class="btn btn-xs btn-outline-dark" onclick="setTargetZip('71103', 'Shreveport')">71103 (Queensboro)</button>
-                <button type="button" class="btn btn-xs btn-outline-dark" onclick="setTargetZip('71107', 'Shreveport')">71107 (North Mkt)</button>
+                <button type="button" class="btn btn-xs btn-outline-dark" data-df-action="target-zip" data-df-zip="71111" data-df-city="Bossier City">71111 (Bossier)</button>
+                <button type="button" class="btn btn-xs btn-outline-dark" data-df-action="target-zip" data-df-zip="71112" data-df-city="Bossier City">71112 (South Bossier)</button>
+                <button type="button" class="btn btn-xs btn-outline-dark" data-df-action="target-zip" data-df-zip="71101" data-df-city="Shreveport">71101 (Downtown)</button>
+                <button type="button" class="btn btn-xs btn-outline-dark" data-df-action="target-zip" data-df-zip="71103" data-df-city="Shreveport">71103 (Queensboro)</button>
+                <button type="button" class="btn btn-xs btn-outline-dark" data-df-action="target-zip" data-df-zip="71107" data-df-city="Shreveport">71107 (North Mkt)</button>
               </div>
             </div>
 
@@ -273,7 +273,7 @@ $urls = $finderData['platform_urls'] ?? [];
             <em class="icon ni ni-search text-soft" style="font-size: 42px;"></em>
             <h6 class="mt-3 text-dark">No Distressed Properties Matched</h6>
             <p class="small text-muted mb-3">Adjust your price ceiling or search radius to discover additional properties.</p>
-            <button type="button" class="btn btn-sm btn-primary" onclick="setMaxPrice(75000); document.getElementById('btnRunDealSearch').click();">
+            <button type="button" class="btn btn-sm btn-primary" data-df-action="search-expanded">
               Expand Search to $75k
             </button>
           </div>
@@ -355,7 +355,7 @@ $urls = $finderData['platform_urls'] ?? [];
                     <em class="icon ni ni-external me-1"></em><span>View on <?= esc($pConfig['name']) ?></span>
                   </a>
                   <div class="d-flex gap-1">
-                    <button type="button" class="btn btn-sm btn-outline-success" onclick="queueToInbox(<?= htmlspecialchars(json_encode($deal), ENT_QUOTES, 'UTF-8') ?>)">
+                    <button type="button" class="btn btn-sm btn-outline-success" data-df-action="queue-static" data-df-deal="<?= htmlspecialchars(json_encode($deal) ?: '', ENT_QUOTES, 'UTF-8') ?>">
                       <em class="icon ni ni-download me-1"></em><span>Save to Intake Queue</span>
                     </button>
                     <a href="<?= site_url('Management/Projects/Quick-Analysis') ?>?address=<?= urlencode((string) $deal['address']) ?>&purchase_price=<?= (int) $price ?>&city=<?= urlencode((string) $deal['city']) ?>&state=<?= urlencode((string) $deal['state']) ?>&postal_code=<?= urlencode((string) $deal['zip']) ?>" class="btn btn-sm btn-primary">
@@ -454,6 +454,58 @@ function queueToInbox(deal) {
 document.addEventListener('DOMContentLoaded', function(){
   const btnSearch = document.getElementById('btnRunDealSearch');
   const inputZip = document.getElementById('dfZip');
+  let renderedDeals = [];
+
+  // Explicit action dispatch; never evaluate HTML attributes as JavaScript.
+  document.addEventListener('click', function (event) {
+    const button = event.target.closest?.('button[data-df-action]');
+    if (!button) return;
+
+    switch (button.dataset.dfAction) {
+      case 'max-price':
+        if (['35000', '50000', '75000', '100000'].includes(button.dataset.dfValue)) {
+          setMaxPrice(Number(button.dataset.dfValue));
+        }
+        break;
+      case 'min-sqft':
+        if (['1500', '1700', '2000'].includes(button.dataset.dfValue)) {
+          setMinSqft(Number(button.dataset.dfValue));
+        }
+        break;
+      case 'target-zip':
+        if (['71111', '71112', '71101', '71103', '71107'].includes(button.dataset.dfZip)
+            && ['Bossier City', 'Shreveport'].includes(button.dataset.dfCity)) {
+          setTargetZip(button.dataset.dfZip, button.dataset.dfCity);
+        }
+        break;
+      case 'search-expanded':
+        setMaxPrice(75000);
+        btnSearch?.click();
+        break;
+      case 'queue-static':
+        try {
+          const deal = JSON.parse(button.dataset.dfDeal);
+          if (deal && typeof deal === 'object' && !Array.isArray(deal)) {
+            queueToInbox(deal);
+          }
+        } catch (error) {
+          console.error('Invalid deal data', error);
+        }
+        break;
+      case 'queue-result': {
+        const rawIndex = button.dataset.dfIndex;
+        if (!/^\d+$/.test(rawIndex || '')) break;
+        const index = Number(rawIndex);
+        if (Number.isSafeInteger(index) && index >= 0 && index < renderedDeals.length) {
+          const deal = renderedDeals[index];
+          if (deal && typeof deal === 'object' && !Array.isArray(deal)) {
+            queueToInbox(deal);
+          }
+        }
+        break;
+      }
+    }
+  });
 
   inputZip?.addEventListener('change', function(){
     fetchHudFmr(this.value.trim());
@@ -497,6 +549,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
       // Render deals
       const container = document.getElementById('distressedDealsContainer');
+      renderedDeals = [];
       if (!deals.length) {
         container.innerHTML = `
           <div class="card card-bordered text-center py-5">
@@ -508,7 +561,8 @@ document.addEventListener('DOMContentLoaded', function(){
       }
 
       let html = '';
-      deals.forEach(d => {
+      renderedDeals = deals;
+      deals.forEach((d, index) => {
         const uw = d.underwriting || {};
         const p = Number(d.purchase_price) || 0;
         const sq = Number(d.sqft) || 1700;
@@ -519,7 +573,6 @@ document.addEventListener('DOMContentLoaded', function(){
         const dscr = Number(uw.dscr_loan_underwriting?.dscr_ratio) || 2.4;
         const equity = Number(uw.rule_70_appraisal?.equity_spread) || 68000;
         const mao = Number(uw.rule_70_appraisal?.mao_limit) || 72500;
-        const dealJson = JSON.stringify(d).replace(/"/g, '&quot;');
 
         html += `
           <div class="card card-bordered mb-3 shadow-sm deal-item-card">
@@ -567,7 +620,7 @@ document.addEventListener('DOMContentLoaded', function(){
                   <em class="icon ni ni-external me-1"></em><span>View Source</span>
                 </a>
                 <div class="d-flex gap-1">
-                  <button type="button" class="btn btn-sm btn-outline-success" onclick="queueToInbox(${dealJson})">
+                  <button type="button" class="btn btn-sm btn-outline-success" data-df-action="queue-result" data-df-index="${index}">
                     <em class="icon ni ni-download me-1"></em><span>Save to Intake Queue</span>
                   </button>
                   <a href="<?= site_url('Management/Projects/Quick-Analysis') ?>?address=${encodeURIComponent(d.address)}&purchase_price=${p}&city=${encodeURIComponent(d.city)}&state=${encodeURIComponent(d.state)}&postal_code=${encodeURIComponent(d.zip)}" class="btn btn-sm btn-primary">
