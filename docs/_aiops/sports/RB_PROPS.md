@@ -156,3 +156,14 @@ The dedicated keys above are used first. API-Sports (`API_SPORTS_KEY`, `ApiSport
 | College football (`v1.american-football.api-sports.io`) | 1: NCAA (league 2) | Points for, points against and margin per game, for teams with 4 or more games. No AP rank |
 
 API-Sports reports plan limits, such as a season the plan does not cover, in its `errors` field. The import fails with that message and keeps the old data.
+
+## Today's SGPs (`/My-Bets/Todays-SGPs`)
+
+Ranks the best two-leg same-game parlays and the best single bets on the next slate (today in US Eastern time, or the next game day if today is over), with filters for All games, NFL, NBA, NHL and college basketball. MLB, soccer and college football have no sportsbook lines on the free odds plan, so their filters are shown but disabled.
+
+- **Legs:** NFL player props from the Goldilocks model, plus moneylines, spreads and totals from `GameLinesService`. A leg needs its chance to beat the price by 3 points or more and positive expected value.
+- **Game model:** each team's points (goals) scored and allowed per game this season, plus home edge, through a normal curve around the projected margin and total. The result is blended 50/50 with the books' no-vig price.
+- **Team stats sources:** ESPN standings for NFL and NBA, `api-web.nhle.com` standings for NHL, and the stored CollegeBasketballData ratings for college basketball. All are free and need no key.
+- **Parlays:** legs are treated as independent, and pairs that clearly move together are skipped. Those are a moneyline with a spread, two totals, or two bets on one player. The parlay price is the two decimal prices multiplied. Books usually pay less than that on same-game parlays, and the page says so.
+- **Lines:** `php spark sports:gamelines --sport all` runs daily at 09:00 Chicago (`mymi-sports-gamelines` timer). It uses the free `/events` call to price only leagues that have games in the next 36 hours, at 2 or 3 credits per league. It skips a league when credits would drop below 60. NFL props (`sports:lines`) now run on Saturdays only. Together they use about 500 credits a month, which is the free plan's limit.
+- **Tables:** `bf_sports_games` and `bf_sports_game_lines` (migration `2026-12-06-000100_CreateSportsGameLinesTables`).

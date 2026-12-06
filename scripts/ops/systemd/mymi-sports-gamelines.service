@@ -1,0 +1,13 @@
+[Unit]
+Description=MyMI Wallet: pull moneylines, spreads and totals for NFL, NBA, NHL and college basketball from The Odds API (2-3 credits per league with games; skips without ODDS_API_KEY)
+After=mysql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/apps/TBI/www/mymiwallet/current
+ExecStart=/usr/bin/php spark sports:gamelines --sport all --hours 36 --reserve 60
+Nice=10
+TimeoutStartSec=10min

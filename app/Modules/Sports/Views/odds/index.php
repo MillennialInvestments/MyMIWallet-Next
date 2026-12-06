@@ -27,69 +27,58 @@ $cell = static function (?array $b, string $side): string {
         'pageSubtitle' => 'NFL running back prop lines at DraftKings and FanDuel, game by game. The better over and under are marked so you can see where each side is cheapest.',
     ]) ?>
 
-    <p class="small text-muted">Lines last pulled <?= $lastFetched !== null ? esc($lastFetched) . ' UTC' : 'never' ?>. They refresh automatically on Tuesdays and Saturdays, and from a player's page with "Refresh live lines".</p>
+    <p class="small text-muted">Lines last pulled <?= $lastFetched !== null ? esc($lastFetched) . ' UTC' : 'never' ?>. They refresh automatically every Saturday, and from a player's page with "Refresh live lines".</p>
 
     <?php if ($games === []): ?>
         <div class="alert alert-info">No upcoming lines are stored right now. Lines appear here once the next games are posted.</div>
     <?php endif; ?>
 
-    <?php foreach ($games as $g): ?>
-        <div class="card shadow-sm border-0 mb-3">
-            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <span><strong><?= esc($g['event']) ?></strong> <span class="text-muted small"><?= esc(SportsPropsService::kickoff($g['commence_time'])) ?></span></span>
-                <a class="btn btn-sm btn-outline-primary" href="<?= site_url('MyMISports/NFL/Game/' . rawurlencode($g['event_id'])) ?>">Game picks</a>
-            </div>
+    <?php $trackBtn = static function (array $row, string $side, string $cls) {
+        $best = $row['best_' . $side] ?? null;
+        if (empty($best[$side . '_odds'])) {
+            return '';
+        }
+        $book = LineShoppingService::bookName((string) $row['best_' . $side . '_book']);
+        $sel = $row['name'] . ' ' . ucfirst($side) . ' ' . number_format((float) $best['line'], 1) . ' ' . $row['market_label'];
+        $h = '<form method="post" action="' . site_url('My-Bets/Create') . '" class="d-inline">' . csrf_field();
+        foreach (['sport' => 'NFL', 'sportsbook' => $book, 'bet_type' => 'Prop', 'event_description' => (string) $row['event'], 'selection' => $sel, 'line' => (string) $best['line'], 'odds' => (string) (int) $best[$side . '_odds'], 'stake_amount' => '50.00'] as $k => $v) {
+            $h .= '<input type="hidden" name="' . $k . '" value="' . esc($v, 'attr') . '">';
+        }
+
+        return $h . '<button type="submit" class="btn btn-sm ' . $cls . ' py-0 px-2" title="Track the best ' . $side . ' in My Bets">Track ' . ucfirst($side) . '</button></form>';
+    }; ?>
+    <?php foreach (\App\Modules\Sports\Libraries\TodaysSgpService::groupByDay($games, static fn ($g) => $g['commence_time']) as $di => $day): ?>
+        <h2 class="h6 text-uppercase text-muted fw-bold mt-3 mb-2 sports-day-heading"><?= esc($day['label']) ?> <span class="fw-normal">· <?= count($day['rows']) ?> game<?= count($day['rows']) === 1 ? '' : 's' ?></span></h2>
+        <?php foreach ($day['rows'] as $gi => $g): $flags = count(array_filter($g['rows'], static fn ($r) => ! empty($r['discrepancy']))); ?>
+        <details class="card shadow-sm border-0 mb-2" <?= $di === 0 && $gi === 0 ? 'open' : '' ?>>
+            <summary class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 sports-game-toggle">
+                <span><i class="bi bi-chevron-right sports-caret me-1"></i><strong><?= esc($g['event']) ?></strong> <span class="text-muted small ms-1"><?= esc(SportsPropsService::kickoff($g['commence_time'])) ?></span></span>
+                <span class="small text-muted"><?= count($g['rows']) ?> lines<?= $flags > 0 ? ' · <span class="badge bg-warning-subtle text-dark border">' . $flags . ' price gap' . ($flags === 1 ? '' : 's') . '</span>' : '' ?></span>
+            </summary>
             <div class="table-responsive">
                 <table class="table table-sm table-hover align-middle mb-0 sports-stack-lg">
                     <thead class="table-light small text-uppercase text-muted">
-                        <tr><th>Player</th><th>Market</th><th class="text-center">DraftKings over / under</th><th class="text-center">FanDuel over / under</th><th>Best over</th><th>Best under</th><th>Note</th><th class="text-end">Track</th></tr>
+                        <tr><th>Player</th><th>Best over</th><th>Best under</th><th class="text-end">Track</th></tr>
                     </thead>
                     <tbody>
                     <?php foreach ($g['rows'] as $row): $dk = $row['books']['draftkings'] ?? null; $fd = $row['books']['fanduel'] ?? null; ?>
                         <tr class="<?= ! empty($row['discrepancy']) ? 'table-warning' : '' ?>">
-                            <td class="sports-stack-title fw-semibold"><?= esc($row['name']) ?></td>
-                            <td data-label="Market"><?= esc($row['market_label']) ?></td>
-                            <td class="text-center font-monospace small" data-label="DraftKings"><?= esc($cell($dk, 'over')) ?> / <?= esc($cell($dk, 'under')) ?></td>
-                            <td class="text-center font-monospace small" data-label="FanDuel"><?= esc($cell($fd, 'over')) ?> / <?= esc($cell($fd, 'under')) ?></td>
-                            <td class="small" data-label="Best over"><?= $row['best_over'] ? esc($cell($row['best_over'], 'over') . ' ' . LineShoppingService::bookName((string) $row['best_over_book'])) : '–' ?></td>
-                            <td class="small" data-label="Best under"><?= $row['best_under'] ? esc($cell($row['best_under'], 'under') . ' ' . LineShoppingService::bookName((string) $row['best_under_book'])) : '–' ?></td>
-                            <td class="small" data-label="Note"><?= esc((string) ($row['discrepancy'] ?? '')) ?></td>
-                            <td class="text-end text-nowrap sports-stack-action" data-label="Track">
-                                <?php if (! empty($row['best_over']['over_odds'])): ?>
-                                    <form method="post" action="<?= site_url('My-Bets/Create') ?>" class="d-inline">
-                                        <?= csrf_field() ?>
-                                        <input type="hidden" name="sport" value="NFL">
-                                        <input type="hidden" name="sportsbook" value="<?= esc(LineShoppingService::bookName((string) $row['best_over_book']), 'attr') ?>">
-                                        <input type="hidden" name="bet_type" value="Prop">
-                                        <input type="hidden" name="event_description" value="<?= esc((string) $row['event'], 'attr') ?>">
-                                        <input type="hidden" name="selection" value="<?= esc((string) ($row['name'] . ' Over ' . number_format((float) $row['best_over']['line'], 1) . ' ' . $row['market_label']), 'attr') ?>">
-                                        <input type="hidden" name="line" value="<?= esc((string) $row['best_over']['line'], 'attr') ?>">
-                                        <input type="hidden" name="odds" value="<?= (int) $row['best_over']['over_odds'] ?>">
-                                        <input type="hidden" name="stake_amount" value="50.00">
-                                        <button type="submit" class="btn btn-sm btn-outline-success py-0 px-2" title="Log best Over to My Bets">Over</button>
-                                    </form>
-                                <?php endif; ?>
-                                <?php if (! empty($row['best_under']['under_odds'])): ?>
-                                    <form method="post" action="<?= site_url('My-Bets/Create') ?>" class="d-inline">
-                                        <?= csrf_field() ?>
-                                        <input type="hidden" name="sport" value="NFL">
-                                        <input type="hidden" name="sportsbook" value="<?= esc(LineShoppingService::bookName((string) $row['best_under_book']), 'attr') ?>">
-                                        <input type="hidden" name="bet_type" value="Prop">
-                                        <input type="hidden" name="event_description" value="<?= esc((string) $row['event'], 'attr') ?>">
-                                        <input type="hidden" name="selection" value="<?= esc((string) ($row['name'] . ' Under ' . number_format((float) $row['best_under']['line'], 1) . ' ' . $row['market_label']), 'attr') ?>">
-                                        <input type="hidden" name="line" value="<?= esc((string) $row['best_under']['line'], 'attr') ?>">
-                                        <input type="hidden" name="odds" value="<?= (int) $row['best_under']['under_odds'] ?>">
-                                        <input type="hidden" name="stake_amount" value="50.00">
-                                        <button type="submit" class="btn btn-sm btn-outline-primary py-0 px-2" title="Log best Under to My Bets">Under</button>
-                                    </form>
-                                <?php endif; ?>
+                            <td class="sports-stack-title">
+                                <span class="fw-semibold"><?= esc($row['name']) ?></span> <span class="text-muted small"><?= esc($row['market_label']) ?></span>
+                                <div class="small text-muted fw-normal font-monospace">DK <?= esc($cell($dk, 'over')) ?> / <?= esc($cell($dk, 'under')) ?> · FD <?= esc($cell($fd, 'over')) ?> / <?= esc($cell($fd, 'under')) ?></div>
+                                <?php if (! empty($row['discrepancy'])): ?><div class="small text-dark fw-normal"><?= esc((string) $row['discrepancy']) ?></div><?php endif; ?>
                             </td>
+                            <td class="font-monospace small" data-label="Best over"><?= $row['best_over'] ? esc($cell($row['best_over'], 'over')) . ' <span class="text-muted">' . esc(LineShoppingService::bookName((string) $row['best_over_book'])) . '</span>' : '–' ?></td>
+                            <td class="font-monospace small" data-label="Best under"><?= $row['best_under'] ? esc($cell($row['best_under'], 'under')) . ' <span class="text-muted">' . esc(LineShoppingService::bookName((string) $row['best_under_book'])) . '</span>' : '–' ?></td>
+                            <td class="text-end text-nowrap sports-stack-action" data-label="Track"><?= $trackBtn($row, 'over', 'btn-outline-success') ?> <?= $trackBtn($row, 'under', 'btn-outline-primary') ?></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
                 </table>
             </div>
-        </div>
+            <div class="card-footer bg-white text-end"><a class="btn btn-sm btn-outline-primary" href="<?= site_url('MyMISports/NFL/Game/' . rawurlencode($g['event_id'])) ?>">Game picks</a></div>
+        </details>
+        <?php endforeach; ?>
     <?php endforeach; ?>
 
     <p class="small text-muted">Lines: The Odds API. <?= esc(SportsPropsService::DISCLAIMER) ?></p>

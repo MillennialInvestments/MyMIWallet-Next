@@ -1,0 +1,10 @@
+[Unit]
+Description=Pull game lines daily at 09:00 Chicago (about 300 credits a month on the free 500)
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 America/Chicago
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

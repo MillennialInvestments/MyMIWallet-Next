@@ -88,7 +88,7 @@ php -r '
 
 # 5. Web route exists and is login-guarded
 if [ -n "${STAGING_AUTH:-}" ]; then
-  for path in /MyMISports/NFL /MyMISports/NFL/Player/1 "/MyMISports/NFL/API/Goldilocks?player_id=1" /MyMISports/NFL/Game/abc12345 /My-Predictions /My-Bets/Odds /My-Bets/Value-Finder; do
+  for path in /MyMISports/NFL /MyMISports/NFL/Player/1 "/MyMISports/NFL/API/Goldilocks?player_id=1" /MyMISports/NFL/Game/abc12345 /My-Predictions /My-Bets/Odds /My-Bets/Value-Finder /My-Bets/Todays-SGPs; do
     code=$(curl -s -o /dev/null -w '%{http_code}' -u "$STAGING_AUTH" "$BASE_URL$path")
     case "$code" in 301|302|303|307|401|403) ok "GET $path -> $code (routed, login required)";; *) bad "GET $path -> $code (expected a login redirect)";; esac
   done

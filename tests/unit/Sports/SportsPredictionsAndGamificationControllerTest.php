@@ -120,6 +120,11 @@ final class SportsPredictionsAndGamificationControllerTest extends CIUnitTestCas
         $res2->assertSee('No upcoming lines are stored right now');
         $res2->assertDontSee('Nikola Jokic');
 
+        $sgp = $this->withSession(['logged_in' => 42, 'userID' => 42])->get('My-Bets/Todays-SGPs?league=NBA');
+        $sgp->assertOK();
+        $sgp->assertSee('No upcoming NBA games have lines yet');
+        $sgp->assertSee('How these are picked');
+
         $res3 = $this->withSession(['logged_in' => 42, 'userID' => 42])->get('My-Bets/Calculators');
         $res3->assertOK();
         $res3->assertSee('Quantitative Sports Betting');

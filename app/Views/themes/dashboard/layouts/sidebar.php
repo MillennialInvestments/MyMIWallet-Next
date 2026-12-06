@@ -599,6 +599,11 @@ $agent                  = service('request')->getUserAgent();
                                     </a>
                                 </li>
                                 <li class="nk-menu-item">
+                                    <a href="<?php echo site_url('/My-Bets/Todays-SGPs'); ?>" class="nk-menu-link">
+                                        <span class="nk-menu-text">Today's SGPs</span>
+                                    </a>
+                                </li>
+<li class="nk-menu-item">
                                     <a href="<?php echo site_url('/My-Bets/Odds'); ?>" class="nk-menu-link">
                                         <span class="nk-menu-text">Line Shopping &amp; Odds</span>
                                     </a>
