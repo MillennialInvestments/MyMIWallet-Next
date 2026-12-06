@@ -18,6 +18,7 @@ use App\Modules\Sports\Libraries\NhlSplitsCalculator;
 use App\Modules\Sports\Libraries\OnrampRevenueService;
 use App\Modules\Sports\Libraries\PredictionMarketsFeed;
 use App\Modules\Sports\Libraries\PredictionMarketsService;
+use App\Modules\Sports\Libraries\OddsApiBudget;
 use App\Modules\Sports\Libraries\PropLinesService;
 use App\Modules\Sports\Libraries\SgpCorrelationEngine;
 use App\Modules\Sports\Libraries\SoccerSplitsCalculator;
@@ -274,6 +275,7 @@ class SportsController extends UserController
                 default => match ($r['reason'] ?? '') {
                     'ODDS_API_KEY not set' => 'Live sportsbook lines are not switched on.',
                     'credit_reserve'       => 'Live line refreshes are paused until the monthly allowance resets.',
+                    'monthly_pace'         => 'Live line refreshes are paused for now to keep this month\'s free sportsbook credits on pace. The scheduled pulls still run.',
                     'no upcoming game'     => $team . ' has no game in the next week with lines posted yet.',
                     default                => 'Lines could not be refreshed right now.',
                 },
@@ -690,6 +692,7 @@ class SportsController extends UserController
             'league'     => $league,
             'board'      => $board,
             'counts'     => $all['counts'],
+            'credits'    => OddsApiBudget::fromEnv(db_connect())->status(),
             'disclaimer' => SportsPropsService::DISCLAIMER,
         ]);
     }
@@ -831,6 +834,7 @@ class SportsController extends UserController
             'pageTitle'   => 'Line Shopping',
             'games'       => array_values($games),
             'lastFetched' => $shop->lastFetched(),
+            'credits'     => OddsApiBudget::fromEnv(db_connect())->status(),
             'disclaimer'  => SportsPropsService::DISCLAIMER,
             'notice'      => session()->getFlashdata('sports_notice'),
         ]);

@@ -109,6 +109,10 @@ php -r '
   exit(in_array($m["status"] ?? "", ["PASS", "PARTIAL"], true) && (($m["polymarket"] ?? 0) + ($m["kalshi"] ?? 0)) > 0 ? 0 : 1);' "$OUT/markets.json"
 [ $? -eq 0 ] && ok "sports:markets loaded real prediction market prices" || bad "sports:markets failed (see $OUT/markets.json)"
 
+# 7. Odds API credit log is migrated and readable (no API call, costs nothing)
+spark sports:credits > "$OUT/credits.txt" 2>&1
+grep -q 'STATUS=PASS' "$OUT/credits.txt" && ok "sports:credits reads the credit log ($(grep -o 'REMAINING=[^ ]*' "$OUT/credits.txt"))" || bad "sports:credits failed (see $OUT/credits.txt)"
+
 if [ "$KEEP_SAMPLE" != "1" ]; then
   spark sports:import --remove-sample --approve --json > "$OUT/remove.json" 2>&1 && ok "sample rows removed" || bad "sample removal failed"
 fi

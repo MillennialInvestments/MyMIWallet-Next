@@ -47,8 +47,14 @@ final class PropLinesService
     /** @var callable(string):array{status:int, body:string, headers:array<string,string>} */
     private $http;
 
-    public function __construct(private readonly BaseConnection $db, private readonly string $apiKey = '', ?callable $http = null)
+    private readonly OddsApiBudget $budget;
+
+    /** Labels the credit log: 'props' for the scheduled pull, 'refresh' for a button click. */
+    private string $source = 'props';
+
+    public function __construct(private readonly BaseConnection $db, private readonly string $apiKey = '', ?callable $http = null, ?OddsApiBudget $budget = null)
     {
+        $this->budget = $budget ?? OddsApiBudget::fromEnv($db);
         $this->http = $http ?? static function (string $url): array {
             $client = \Config\Services::curlrequest(['timeout' => 30, 'connect_timeout' => 10, 'http_errors' => false]);
             try {
@@ -94,6 +100,7 @@ final class PropLinesService
         if (! $this->tableReady()) {
             return ['status' => 'FAIL', 'reason' => 'table_not_migrated'];
         }
+        $this->source = 'props';
 
         $now = time();
         $to = gmdate('Y-m-d\TH:i:s\Z', $now + $days * 86400);
@@ -118,6 +125,11 @@ final class PropLinesService
             }
             if ($remaining !== null && $remaining - $cost < $reserve) {
                 $out['stopped'] = 'credit_reserve';
+                break;
+            }
+            $ok = $this->budget->allows($cost, $reserve);
+            if (! $ok['ok']) {
+                $out['stopped'] = $ok['reason'];
                 break;
             }
 
@@ -158,6 +170,7 @@ final class PropLinesService
         if (! $this->tableReady()) {
             return ['status' => 'FAIL', 'reason' => 'table_not_migrated'];
         }
+        $this->source = 'refresh';
         $team = strtoupper($team);
         $names = array_keys(self::TEAMS, $team, true);
         if ($names === []) {
@@ -175,6 +188,10 @@ final class PropLinesService
             }
             if (is_numeric($remaining) && (float) $remaining - count(self::MARKETS) < $reserve) {
                 return ['status' => 'SKIP', 'reason' => 'credit_reserve', 'credits_remaining' => $remaining];
+            }
+            $ok = $this->budget->allows(count(self::MARKETS), $reserve);
+            if (! $ok['ok']) {
+                return ['status' => 'SKIP', 'reason' => $ok['reason'], 'credits_remaining' => $remaining];
             }
             $res = $this->get(self::BASE . '/events/' . rawurlencode((string) $event['id']) . '/odds?' . http_build_query([
                 'apiKey'     => $this->apiKey,
@@ -409,6 +426,7 @@ final class PropLinesService
     private function get(string $url): array
     {
         $res = ($this->http)($url);
+        $this->budget->record($this->source, 'NFL', (array) ($res['headers'] ?? []));
         if (($res['status'] ?? 0) === 401) {
             throw new RuntimeException('Odds API rejected the key (HTTP 401)');
         }

@@ -54,6 +54,7 @@ $trackForm = static function (array $bet): string {
             <?php endif; ?>
         <?php endforeach; ?>
     </nav>
+    <?= view('App\\Modules\\Sports\\Views\\_credits', ['credits' => $credits ?? null]) ?>
 
     <?php if ($board['slate_day'] === null): ?>
         <div class="alert alert-info">
@@ -155,6 +156,7 @@ $trackForm = static function (array $bet): string {
             <li><strong>Moneyline, spread and total (NFL, NBA, NHL, college basketball):</strong> a simple model from each team's points scored and allowed per game this season, plus home edge, blended half and half with the books' fair price so it can't claim big edges on its own. Lines are pulled every morning at 9 AM Central.</li>
             <li>A bet is listed only when the model's chance beats the price by at least 3 points and its expected value is positive.</li>
             <li><strong>Parlays</strong> pair two picks from the same game and treat them as independent. We skip pairs that clearly move together, like a moneyline with a spread. Parlay odds assume the book pays the two prices multiplied; books usually pay less on same-game parlays, so check the book's own SGP price before tracking it.</li>
+            <li><strong>Credits:</strong> lines come from The Odds API's free plan, 500 credits a month. Pulls only run for leagues with games in the next 36 hours, keep a reserve back, and are paced across the month so lines don't run out early. Viewing this page never uses credits.</li>
             <li>MLB, soccer and college football have no sportsbook lines on the free odds plan, so they're not ranked here yet.</li>
         </ul>
     </details>
