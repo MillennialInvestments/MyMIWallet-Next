@@ -85,7 +85,10 @@ final class TodaysSgpService
                 continue;
             }
             $byGame[$gk][] = $leg;
-            $singles[] = $leg;
+            $singleKey = $gk . ':' . $leg['selection'];
+            if (! isset($singles[$singleKey]) || $singles[$singleKey]['odds'] < $leg['odds']) {
+                $singles[$singleKey] = $leg;
+            }
         }
 
         $parlays = [];
@@ -148,6 +151,7 @@ final class TodaysSgpService
             'line'          => (float) $b['line'],
             'odds'          => (int) $b['odds'],
             'book'          => LineShoppingService::bookName((string) ($pk['bookmaker'] ?? '')),
+            'book_key'      => strtolower(trim((string) ($pk['bookmaker'] ?? ''))),
             'model_prob'    => (float) $b['model_prob'],
             'market_prob'   => (float) $b['market_prob'],
             'ev_per_dollar' => (float) $b['ev_per_dollar'],
@@ -209,6 +213,12 @@ final class TodaysSgpService
     /** Two legs that clearly move together (or are the same bet) are not paired. */
     private static function compatible(array $a, array $b): bool
     {
+        $bookA = $a['book_key'] ?? '';
+        $bookB = $b['book_key'] ?? '';
+        if ($bookA === '' || $bookB === '' || $bookA !== $bookB) {
+            return false; // never combine quotes from unknown or different books
+        }
+
         if ($a['subject'] === $b['subject']) {
             return false; // two bets on one player, or one team's moneyline + spread
         }

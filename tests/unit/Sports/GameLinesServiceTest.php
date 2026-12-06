@@ -125,4 +125,56 @@ final class GameLinesServiceTest extends CIUnitTestCase
         $this->assertNotNull(GameLinesService::findTeam($ratings, 'Los Angeles Clippers'));
         $this->assertNull(GameLinesService::findTeam($ratings, 'Boston Bruins'));
     }
+    public function testRefreshReplacesWithdrawnMarketsOnlyForRefreshedEvent(): void
+    {
+        $db = Database::connect();
+        $svc = $this->service();
+        $a = $this->nbaEvent('g1', 'Boston Celtics', 'Los Angeles Clippers', 7200);
+        $b = $this->nbaEvent('g2', 'Boston Celtics', 'Los Angeles Clippers', 10800);
+        $svc->store('NBA', [$a, $b], []);
+        $this->assertSame(12, $db->table(GameLinesService::T_LINES)->countAllResults());
+
+        $a['bookmakers'] = [$a['bookmakers'][0]];
+        $a['bookmakers'][0]['markets'] = [$a['bookmakers'][0]['markets'][0]];
+        $svc->store('NBA', [$a], []);
+        $rows = $db->table(GameLinesService::T_LINES)->where('event_id', 'g1')->get()->getResultArray();
+        $this->assertCount(1, $rows);
+        $this->assertSame('draftkings', $rows[0]['bookmaker']);
+        $this->assertSame('h2h', $rows[0]['market']);
+        $this->assertSame(6, $db->table(GameLinesService::T_LINES)->where('event_id', 'g2')->countAllResults());
+
+        $a['bookmakers'] = [];
+        $svc->store('NBA', [$a], []);
+        $this->assertSame(0, $db->table(GameLinesService::T_LINES)->where('event_id', 'g1')->countAllResults());
+        $this->assertSame(6, $db->table(GameLinesService::T_LINES)->where('event_id', 'g2')->countAllResults());
+    }
+
+    public function testMalformedSnapshotPreservesExistingLines(): void
+    {
+        $db = Database::connect();
+        $svc = $this->service();
+        $a = $this->nbaEvent('g1', 'Boston Celtics', 'Los Angeles Clippers', 7200);
+        $svc->store('NBA', [$a], []);
+        unset($a['bookmakers']);
+
+        try {
+            $svc->store('NBA', [$a], []);
+            $this->fail('Missing snapshot must be rejected');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('Invalid bookmaker snapshot', $error->getMessage());
+        }
+        $this->assertSame(6, $db->table(GameLinesService::T_LINES)->where('event_id', 'g1')->countAllResults());
+    }
+
+    public function testPerBookCandidatesRetainBookIdentity(): void
+    {
+        $svc = $this->service();
+        $svc->fetch(['NBA']);
+        $legs = array_values(array_filter(
+            $svc->legs($svc->upcomingGames(), true),
+            static fn ($leg) => $leg['selection'] === 'Boston Celtics moneyline'
+        ));
+        $this->assertEqualsCanonicalizing(['draftkings', 'fanduel'], array_column($legs, 'book_key'));
+    }
+
 }
