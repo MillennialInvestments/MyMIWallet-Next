@@ -50,7 +50,9 @@ php -r '
   $a = json_decode(preg_replace("/^[^{]*/s", "", file_get_contents($argv[1])), true);
   $b = json_decode(preg_replace("/^[^{]*/s", "", file_get_contents($argv[2])), true);
   if (($a["reason"] ?? "") === "tables_not_migrated") { echo "NOTABLES\n"; exit(2); }
-  $okA = ($a["status"] ?? "") === "PASS" && ($a["counts"]["sample_players"] ?? 0) === 3;
+  // Other leagues seed their own demo players (provider "sample") when their pages
+  // are opened, so only the 3 NFL players of this import are counted, not the table total.
+  $okA = ($a["status"] ?? "") === "PASS" && ($a["players"] ?? 0) === 3 && ($a["counts"]["sample_players"] ?? 0) >= 3;
   $okB = ($b["status"] ?? "") === "PASS" && ($b["game_logs_inserted"] ?? -1) === 0 && ($b["counts"]["game_logs"] ?? 0) >= 51;
   exit($okA && $okB ? 0 : 1);' "$OUT/import1.json" "$OUT/import2.json"
 rc=$?

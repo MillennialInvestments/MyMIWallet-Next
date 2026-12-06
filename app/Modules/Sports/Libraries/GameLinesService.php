@@ -56,7 +56,7 @@ final class GameLinesService
         $this->http = $http ?? static function (string $url): array {
             $client = \Config\Services::curlrequest(['timeout' => 30, 'connect_timeout' => 10, 'http_errors' => false]);
             try {
-                $res = $client->get($url, ['headers' => ['User-Agent' => 'MyMIWallet-SportsGameLines/1.0', 'Accept' => 'application/json']]);
+                $res = $client->get($url, ['allow_redirects' => ['max' => 3], 'headers' => ['User-Agent' => 'MyMIWallet-SportsGameLines/1.0', 'Accept' => 'application/json']]);
             } catch (\Throwable $e) {
                 // Never echo the URL: it can carry the API key.
                 throw new RuntimeException('Request to ' . (string) parse_url($url, PHP_URL_HOST) . ' failed: ' . preg_replace('/apiKey=[^&\s]+/', 'apiKey=***', $e->getMessage()));
