@@ -43,4 +43,16 @@ final class CspViewEventBindingsTest extends CIUnitTestCase
         $this->assertStringContainsString('this.form?.submit();', $source);
         $this->assertStringContainsString('<form method="get">', $source);
     }
+
+    public function testSharedCalculatorHasSeventeenExplicitKeysAndNoDynamicEvaluation(): void
+    {
+        $source = (string) file_get_contents(APPPATH . 'Modules/User/Views/Calculator/form.php');
+        $this->assertSame(17, substr_count($source, 'data-calculator-key="'));
+        $this->assertDoesNotMatchRegularExpression('~\bonclick\s*=~i', $source);
+        $this->assertDoesNotMatchRegularExpression('~\beval\s*\(~', $source);
+        $this->assertStringContainsString('<script<?= script_nonce_attr() ?>>', $source);
+        $this->assertStringContainsString("keypad.addEventListener('click'", $source);
+        $this->assertStringContainsString("?? 'keypad'", $source);
+        $this->assertStringContainsString('role="status" aria-live="polite"', $source);
+    }
 }
