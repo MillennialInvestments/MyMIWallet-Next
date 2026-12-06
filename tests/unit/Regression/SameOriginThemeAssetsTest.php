@@ -21,6 +21,8 @@ final class SameOriginThemeAssetsTest extends CIUnitTestCase
         yield 'public/layouts/header.php' => ['app/Views/themes/public/layouts/header.php', ['/assets/js/csrf-shim.js', '/assets/js/dev-html-guard.js']];
         yield 'dashboard/layouts/header.php' => ['app/Views/themes/dashboard/layouts/header.php', ['/assets/js/csrf-shim.js', '/assets/js/dev-html-guard.js']];
         yield 'dashboard/layouts/custom-js.php' => ['app/Views/themes/dashboard/layouts/custom-js.php', ['/assets/js/app/budget-dashboard.js', '/assets/js/dev-html-guard.js']];
+        yield 'public/layouts/js-links.php' => ['app/Views/themes/public/layouts/js-links.php', ['/assets/vendor/jquery/jquery-3.6.0.min.js', '/assets/vendor/bootstrap5/bootstrap.bundle.min.js', '/assets/js/scripts.js', '/assets/vendor/bootstrap-select/bootstrap-select.min.js', '/assets/vendor/select2/js/select2.min.js', '/assets/vendor/jquery-validation/jquery.validate.min.js', '/assets/vendor/jquery-knob/jquery.knob.min.js', '/assets/vendor/flatpickr/js/flatpickr.min.js', '/assets/js/datatables-helper.js', '/assets/js/navbar-search.js', '/assets/js/charts/gd-invest.js', '/assets/vendor/summernote/js/summernote.min.js', '/assets/vendor/aos/aos.js', '/assets/vendor/aos/aos.css']];
+        yield 'dashboard/layouts/js-links.php' => ['app/Views/themes/dashboard/layouts/js-links.php', ['/assets/vendor/jquery/jquery-3.6.0.min.js', '/assets/vendor/bootstrap5/bootstrap.bundle.min.js', '/assets/js/scripts.js', '/assets/js/datatables-helper.js', '/assets/js/sidebar-menu-fix.js', '/assets/js/sidebar-toggle.js', '/assets/vendor/bootstrap-select/bootstrap-select.min.js', '/assets/vendor/select2/js/select2.min.js', '/assets/vendor/jquery-validation/jquery.validate.min.js', '/assets/vendor/jquery-knob/jquery.knob.min.js', '/assets/vendor/flatpickr/js/flatpickr.min.js', '/assets/js/navbar-search.js', '/assets/js/charts/gd-invest.js', '/assets/vendor/summernote/js/summernote.min.js']];
     }
 
     /**
@@ -34,6 +36,35 @@ final class SameOriginThemeAssetsTest extends CIUnitTestCase
         foreach ($assets as $asset) {
             $this->assertStringContainsString("'" . $asset . "'", $source, $path);
         }
+    }
+
+    public function testOptionalScriptAssetsPreserveExistenceChecksAndUseDocumentOrigin(): void
+    {
+        foreach (['public', 'dashboard'] as $theme) {
+            $source = (string) file_get_contents(ROOTPATH . 'app/Views/themes/' . $theme . '/layouts/js-links.php');
+            preg_match_all("/asset_if_exists\\('([^']+)'([^)]*)\\)/", $source, $matches, PREG_SET_ORDER);
+            $this->assertNotEmpty($matches, $theme);
+
+            foreach ($matches as $match) {
+                $this->assertStringStartsWith('assets/', $match[1], $theme);
+                $this->assertSame(", ''", $match[2], $theme);
+            }
+            $this->assertStringContainsString('/assets/js/datatables-helper.js', $source);
+            $this->assertStringContainsString("'?v=' . \$dataTablesHelperVersion", $source);
+        }
+    }
+
+    public function testBothBuiltViteImplementationsUseDocumentOrigin(): void
+    {
+        foreach (['asset_helper.php', 'vite_helper.php'] as $helper) {
+            $source = (string) file_get_contents(APPPATH . 'Helpers/' . $helper);
+            $this->assertStringNotContainsString("base_url('assets/build/", $source);
+            $this->assertStringNotContainsString("site_url('assets/build/", $source);
+            $this->assertSame(2, substr_count($source, "'/assets/build/'"), $helper);
+        }
+
+        $source = (string) file_get_contents(APPPATH . 'Helpers/asset_helper.php');
+        $this->assertStringContainsString('$nonceAttr = $resolveNonce();', $source);
     }
 
     public function testStylesheetViewsRenderRootRelativeAssetsAndCacheVersions(): void

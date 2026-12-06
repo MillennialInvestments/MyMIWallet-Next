@@ -17,20 +17,20 @@ $scriptNonceAttr  = '';
 </script>
 
 <!-- Core deps (jQuery first, non-deferred) -->
-<script src="<?= base_url('assets/vendor/jquery/jquery-3.6.0.min.js'); ?>"></script>
+<script src="<?= '/assets/vendor/jquery/jquery-3.6.0.min.js'; ?>"></script>
 
 <!-- Bootstrap 5 bundle (deferred) -->
-<script src="<?= base_url('assets/vendor/bootstrap5/bootstrap.bundle.min.js'); ?>"></script>
+<script src="<?= '/assets/vendor/bootstrap5/bootstrap.bundle.min.js'; ?>"></script>
 
 <!-- Theme base (defines NioApp) -->
-<script src="<?= base_url('assets/js/scripts.js'); ?>" defer></script>
+<script src="<?= '/assets/js/scripts.js'; ?>" defer></script>
 
 <!-- UI vendors that depend on jQuery -->
-<script src="<?= base_url('assets/vendor/bootstrap-select/bootstrap-select.min.js'); ?>" defer></script>
-<script src="<?= base_url('assets/vendor/select2/js/select2.min.js'); ?>" defer></script>
-<script src="<?= base_url('assets/vendor/jquery-validation/jquery.validate.min.js'); ?>" defer></script>
-<script src="<?= base_url('assets/vendor/jquery-knob/jquery.knob.min.js'); ?>" defer></script>
-<script src="<?= base_url('assets/vendor/flatpickr/js/flatpickr.min.js'); ?>" defer></script>
+<script src="<?= '/assets/vendor/bootstrap-select/bootstrap-select.min.js'; ?>" defer></script>
+<script src="<?= '/assets/vendor/select2/js/select2.min.js'; ?>" defer></script>
+<script src="<?= '/assets/vendor/jquery-validation/jquery.validate.min.js'; ?>" defer></script>
+<script src="<?= '/assets/vendor/jquery-knob/jquery.knob.min.js'; ?>" defer></script>
+<script src="<?= '/assets/vendor/flatpickr/js/flatpickr.min.js'; ?>" defer></script>
 
 <!-- DataTables -->
 <script src="https://cdn.jsdelivr.net/npm/datatables.net@1.11.5/js/jquery.dataTables.min.js" defer></script>
@@ -39,7 +39,7 @@ $scriptNonceAttr  = '';
 $dataTablesHelperPath = FCPATH . 'assets/js/datatables-helper.js';
 $dataTablesHelperVersion = is_file($dataTablesHelperPath) ? filemtime($dataTablesHelperPath) : time();
 ?>
-<script src="<?= base_url('assets/js/datatables-helper.js') . '?v=' . $dataTablesHelperVersion; ?>" defer></script>
+<script src="<?= '/assets/js/datatables-helper.js' . '?v=' . $dataTablesHelperVersion; ?>" defer></script>
 
 <!-- Vite application bundle -->
 <?php if (function_exists('vite_tags')): ?>
@@ -51,7 +51,7 @@ $dataTablesHelperVersion = is_file($dataTablesHelperPath) ? filemtime($dataTable
 $navbarSearch = FCPATH . 'assets/js/navbar-search.js';
 $navbarSearchV = is_file($navbarSearch) ? filemtime($navbarSearch) : time();
 ?>
-<script src="<?= base_url('assets/js/navbar-search.js') . '?v=' . $navbarSearchV; ?>" defer></script>
+<script src="<?= '/assets/js/navbar-search.js' . '?v=' . $navbarSearchV; ?>" defer></script>
 
 <?php // 7) Chart.js only if requested; prefer local, fallback to CDN ?>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
@@ -62,22 +62,22 @@ $navbarSearchV = is_file($navbarSearch) ? filemtime($navbarSearch) : time();
 $gdInvest = FCPATH . 'assets/js/charts/gd-invest.js';
 $gdInvestV = is_file($gdInvest) ? filemtime($gdInvest) : '1';
 ?>
-<script src="<?= base_url('assets/js/charts/gd-invest.js') . '?v=' . $gdInvestV; ?>" defer></script>
+<script src="<?= '/assets/js/charts/gd-invest.js' . '?v=' . $gdInvestV; ?>" defer></script>
 
 <?php // 9) Summernote (optional) ?>
 <?php if ($useSummernote): ?>
-  <script src="<?= base_url('assets/vendor/summernote/js/summernote.min.js'); ?>" defer></script>
+  <script src="<?= '/assets/vendor/summernote/js/summernote.min.js'; ?>" defer></script>
 <?php endif; ?>
 
 <?php // 10) Crypto adapters: ONLY include if the file exists to avoid 404 ?>
 <?php
-$digibyte = asset_if_exists('assets/js/crypto/digibyte-adapter.js');
+$digibyte = asset_if_exists('assets/js/crypto/digibyte-adapter.js', '');
 if ($digibyte): ?>
   <script src="<?= $digibyte ?>" defer></script>
 <?php else: ?>
   <script nonce="<?= esc($cspNonce) ?>">/* digibyte-adapter not present; stub loaded */</script>
 <?php endif; ?>
-<?php if ($u = asset_if_exists('assets/js/crypto/dgb-send-flow.js')): ?>
+<?php if ($u = asset_if_exists('assets/js/crypto/dgb-send-flow.js', '')): ?>
   <script src="<?= $u ?>" defer></script>
 <?php endif; ?>
 
@@ -132,14 +132,14 @@ document.addEventListener('DOMContentLoaded', function () {
   // CDN failed? load local fallback
   console.warn('AOS CDN failed or blocked; loading local fallback...');
   var s = document.createElement('script');
-  s.src = '<?= base_url('assets/vendor/aos/aos.js'); ?>';
+  s.src = '<?= '/assets/vendor/aos/aos.js'; ?>';
   s.onload = startAOS;
   document.head.appendChild(s);
 
   // Also ensure CSS fallback exists if you self-host AOS:
   var css = document.createElement('link');
   css.rel = 'stylesheet';
-  css.href = '<?= base_url('assets/vendor/aos/aos.css'); ?>';
+  css.href = '<?= '/assets/vendor/aos/aos.css'; ?>';
   document.head.appendChild(css);
 });
 </script>
