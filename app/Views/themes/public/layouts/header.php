@@ -45,7 +45,7 @@ $viewFileData               = [
         <meta name="csrf-header" content="<?= esc(config('Security')->headerName ?? 'X-CSRF-TOKEN', 'attr') ?>">
         <meta name="csrf-token"  content="<?= esc(csrf_hash(), 'attr') ?>">
     <?php endif; ?>
-    <script src="<?= base_url('assets/js/csrf-shim.js') ?>" nonce="<?= esc($cspNonce ?? '') ?>"></script>
+    <script src="<?= '/assets/js/csrf-shim.js' ?>" nonce="<?= esc($cspNonce ?? '') ?>"></script>
     <!-- Google tag (gtag.js) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-2FS4BNS0SL"></script>
     <script nonce="<?= esc($cspNonce) ?>">
@@ -77,7 +77,7 @@ $viewFileData               = [
     /></noscript>
     <!-- End Meta Pixel Code -->
     <?php if (ENVIRONMENT !== 'production'): ?>
-        <script src="<?= base_url('assets/js/dev-html-guard.js') ?>" defer></script>
+        <script src="<?= '/assets/js/dev-html-guard.js' ?>" defer></script>
         <!-- Clarity tracking code for https://mymiwallet.com/ -->
         <script type="text/javascript" nonce="<?= esc($cspNonce) ?>">
             (function(c,l,a,r,i,t,y){
