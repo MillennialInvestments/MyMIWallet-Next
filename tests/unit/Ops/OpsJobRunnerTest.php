@@ -64,6 +64,29 @@ final class OpsJobRunnerTest extends CIUnitTestCase
         $this->assertStringContainsString('Logs directory not found', $row['summary']);
     }
 
+    public function testReceiptKeepsTheFullRevisionCapturedBeforeDispatch(): void
+    {
+        $original = str_repeat('a', 40);
+        file_put_contents($this->dir . '/REVISION', $original . "\n");
+        $runner = new OpsJobRunner($this->dir, function (): array {
+            file_put_contents($this->dir . '/REVISION', str_repeat('b', 40));
+            return ['status' => 'ok'];
+        }, $this->dir);
+
+        $row = $runner->run('ops.routes.smoke_test');
+        $saved = json_decode((string) file_get_contents($this->dir . '/ops/last-run/ops.routes.smoke_test.json'), true);
+        $this->assertSame($original, $row['runner_revision']);
+        $this->assertSame($original, $saved['runner_revision']);
+    }
+
+    public function testShortOrMissingRevisionIsNotExactEvidence(): void
+    {
+        $runner = new OpsJobRunner($this->dir, static fn (): array => ['status' => 'ok'], $this->dir);
+        $this->assertNull($runner->run('ops.health.check')['runner_revision']);
+        file_put_contents($this->dir . '/REVISION', 'abcdef123456');
+        $this->assertNull($runner->run('ops.health.check')['runner_revision']);
+    }
+
     public function testAThrowingJobIsRecordedAsErrorWithoutItsMessage(): void
     {
         $runner = new OpsJobRunner($this->dir, static function (): array {
