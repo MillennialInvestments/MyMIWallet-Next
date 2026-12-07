@@ -1541,13 +1541,15 @@ class BudgetService
     }
 
     // Method to bulk delete multiple accounts
-    public function bulkDelete($ids) {
-        return $this->budgetModel->bulkDelete($ids);
+    public function bulkDelete($ids, ?int $actorUserId = null): bool
+    {
+        return $this->budgetModel->bulkDelete($ids, $actorUserId);
     }
     
     // Method to bulk update the status of multiple accounts
-    public function bulkUpdateStatus($ids, $status) {
-        return $this->budgetModel->bulkUpdateStatus($ids, $status);
+    public function bulkUpdateStatus($ids, $status, ?int $actorUserId = null): bool
+    {
+        return $this->budgetModel->bulkUpdateStatus($ids, $status, $actorUserId);
     }
 
     public function calculateDebtPayoff($totalDebt, $interestRate, $monthlyPayment) {

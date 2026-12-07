@@ -323,12 +323,76 @@ class BudgetModel extends ObservedModel
         return $this->update($accountID, ['wallet_id' => $walletID]);
     }
 
-    public function bulkDelete($ids) {
-        return $this->whereIn('id', $ids)->set(['status' => 0, 'deleted' => 1])->update();
+    public function bulkDelete($ids, ?int $actorUserId = null): bool
+    {
+        return $this->applyOwnedBulkMutation($ids, $actorUserId, ['status' => 0, 'deleted' => 1]);
     }
 
-    public function bulkUpdateStatus($ids, $status) {
-        return $this->whereIn('id', $ids)->set(['status' => $status])->update();
+    public function bulkUpdateStatus($ids, $status, ?int $actorUserId = null): bool
+    {
+        // The status column controls record activity, not paid/unpaid state.
+        if (! in_array($status, [0, 1, '0', '1'], true)) {
+            return false;
+        }
+
+        return $this->applyOwnedBulkMutation($ids, $actorUserId, ['status' => (int) $status]);
+    }
+
+    private function applyOwnedBulkMutation($ids, ?int $actorUserId, array $changes): bool
+    {
+        // Legacy callers without a verified session actor must fail closed.
+        if ($actorUserId === null || $actorUserId <= 0 || ! is_array($ids)
+            || ! array_is_list($ids) || $ids === [] || count($ids) > 100) {
+            return false;
+        }
+        $normalized = [];
+        foreach ($ids as $id) {
+            if ((! is_int($id) && (! is_string($id) || ! preg_match('/^[1-9][0-9]*$/D', $id)))
+                || filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+                return false;
+            }
+            $normalized[(int) $id] = (int) $id;
+        }
+        $ids = array_values($normalized);
+        sort($ids, SORT_NUMERIC);
+
+        // Only these known drivers have an established locking strategy.
+        $driver = $this->db->DBDriver;
+        if (! in_array($driver, ['MySQLi', 'Postgre', 'SQLite3'], true) || ! $this->db->transBegin()) {
+            return false;
+        }
+        try {
+            $query = $this->db->table($this->table)->select('id')
+                ->where('created_by', $actorUserId)->where('deleted', 0)
+                ->whereIn('id', $ids)->orderBy('id', 'ASC')->getCompiledSelect();
+            // SQLite serializes writers; SQL servers lock matched rows explicitly.
+            if ($driver !== 'SQLite3') {
+                $query .= ' FOR UPDATE';
+            }
+            $result = $this->db->query($query);
+            if ($result === false || count($result->getResultArray()) !== count($ids)) {
+                $this->db->transRollback();
+
+                return false;
+            }
+
+            // Keep the owner predicate on the actual write, not just the preflight.
+            if (! $this->db->table($this->table)->where('created_by', $actorUserId)
+                ->where('deleted', 0)->whereIn('id', $ids)->update($changes)
+                || ! $this->db->transStatus() || ! $this->db->transCommit()) {
+                $this->db->transRollback();
+
+                return false;
+            }
+            $this->requestCache = [];
+
+            return true;
+        } catch (\Throwable $error) {
+            $this->db->transRollback();
+            log_message('error', 'Budget bulk mutation failed');
+
+            return false;
+        }
     }
 
     public function cancelAccount($accountID) {

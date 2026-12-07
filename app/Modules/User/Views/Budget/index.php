@@ -470,8 +470,9 @@ $allViewData['userActiveBudgetRecords'] = $renderUserActiveBudgetRecords;
                 <button type="button" class="close" data-dismiss="modal">&times;</button>
             </div>
             <div class="modal-body">
-                <button onclick="handleBulkAction('updateStatus')" class="btn btn-primary">Mark as Paid</button>
-                <button onclick="handleBulkAction('delete')" class="btn btn-danger">Delete</button>
+                <p class="text-muted" id="budgetBulkAvailability">Bulk actions are unavailable. Manage individual budget records using their existing account controls.</p>
+                <button type="button" class="btn btn-primary" disabled aria-describedby="budgetBulkAvailability">Mark as Paid</button>
+                <button type="button" class="btn btn-danger" disabled aria-describedby="budgetBulkAvailability">Delete</button>
             </div>
         </div>
     </div>
