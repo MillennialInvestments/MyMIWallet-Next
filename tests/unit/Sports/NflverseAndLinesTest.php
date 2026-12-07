@@ -217,6 +217,12 @@ final class NflverseAndLinesTest extends CIUnitTestCase
         $this->assertSame(50.5, $byMarket['rush_yds']['line']);
         $this->assertSame(-115, $byMarket['rush_yds']['over_odds']);
         $this->assertSame(18.5, $byMarket['rec_yds']['line']);
+        $this->assertSame('draftkings', $byMarket['rush_yds']['bookmaker']);
+        // Simulate the receiving market only being offered by the other book.
+        Database::connect()->table(PropLinesService::TABLE)->where('market', 'rec_yds')->update(['bookmaker' => 'fanduel']);
+        $mixed = array_column($lines->upcomingFor('Runner Back', 'LV')['lines'], null, 'market');
+        $this->assertSame('draftkings', $mixed['rush_yds']['bookmaker']);
+        $this->assertSame('fanduel', $mixed['rec_yds']['bookmaker']);
     }
 
     public function testCreditReserveStopsSpending(): void

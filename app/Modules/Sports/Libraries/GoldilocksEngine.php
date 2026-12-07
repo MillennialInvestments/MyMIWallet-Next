@@ -73,7 +73,7 @@ final class GoldilocksEngine
     /**
      * @param list<array<string,mixed>> $taggedGames output of splits calculator tagGames()
      * @param array<string,mixed>       $opponentDefense defense row for the upcoming opponent
-     * @param list<array{market:string,line:float,over_odds:?int,under_odds:?int}> $lines offered prop lines
+     * @param list<array{market:string,bookmaker?:string,line:float,over_odds:?int,under_odds:?int}> $lines offered prop lines
      * @param string                    $position player position ('RB', 'QB', 'WR', 'TE')
      */
     public static function evaluate(array $taggedGames, array $opponentDefense, array $lines = [], string $position = 'RB'): array
@@ -228,7 +228,8 @@ final class GoldilocksEngine
 
         $overOdds = isset($line['over_odds']) ? (int) $line['over_odds'] : null;
         $underOdds = isset($line['under_odds']) ? (int) $line['under_odds'] : null;
-        $odds = $side === 'over' ? ($overOdds ?? -110) : ($underOdds ?? -110);
+        $offeredOdds = $side === 'over' ? $overOdds : $underOdds;
+        $odds = $offeredOdds ?? -110;
         $otherOdds = $side === 'over' ? $underOdds : $overOdds;
 
         $implied = self::impliedProb($odds);
@@ -263,6 +264,9 @@ final class GoldilocksEngine
             'line'          => $value,
             'side'          => $side,
             'odds'          => $odds,
+            // A modeled/default price must not be presented as a book's quote.
+            'bookmaker'     => $offeredOdds !== null && is_string($line['bookmaker'] ?? null)
+                ? $line['bookmaker'] : null,
             'projection'    => $projection['projection'],
             'model_prob'    => round($modelProb, 4),
             'market_prob'   => round($marketProb, 4),

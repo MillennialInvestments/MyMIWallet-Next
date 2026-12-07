@@ -177,22 +177,56 @@ final class GameLinesService
                 'commence_time' => gmdate('Y-m-d H:i:s', strtotime((string) ($e['commence_time'] ?? '')) ?: time()),
                 'proj_home' => $proj['home'] ?? null, 'proj_away' => $proj['away'] ?? null, 'updated_at' => $now,
             ];
-            $this->upsert(self::T_GAMES, ['sport' => $sport, 'event_id' => $id], $game);
-            $res['games']++;
-            $res['modeled'] += $proj !== null ? 1 : 0;
-
-            foreach ((array) ($e['bookmakers'] ?? []) as $bk) {
-                $book = (string) ($bk['key'] ?? '');
-                foreach ((array) ($bk['markets'] ?? []) as $m) {
-                    $row = self::lineRow((string) ($m['key'] ?? ''), (array) ($m['outcomes'] ?? []), $home, $away);
-                    if ($row === null || $book === '') {
+            // An explicit event snapshot is required before replacing stored lines.
+            if (! is_array($e['bookmakers'] ?? null) || ! array_is_list($e['bookmakers'])) {
+                throw new RuntimeException('Invalid bookmaker snapshot');
+            }
+            $snapshot = [];
+            foreach ($e['bookmakers'] as $bk) {
+                if (! is_array($bk) || ! is_string($bk['key'] ?? null) || trim($bk['key']) === ''
+                    || ! is_array($bk['markets'] ?? null) || ! array_is_list($bk['markets'])) {
+                    throw new RuntimeException('Invalid bookmaker data');
+                }
+                $book = $bk['key'];
+                foreach ($bk['markets'] as $m) {
+                    if (! is_array($m) || ! is_string($m['key'] ?? null) || ! is_array($m['outcomes'] ?? null)) {
+                        throw new RuntimeException('Invalid market data');
+                    }
+                    $row = self::lineRow($m['key'], $m['outcomes'], $home, $away);
+                    if ($row === null) {
                         continue;
                     }
-                    $this->upsert(self::T_LINES, ['sport' => $sport, 'event_id' => $id, 'bookmaker' => $book, 'market' => $row['market']],
-                        $row + ['sport' => $sport, 'event_id' => $id, 'bookmaker' => $book, 'fetched_at' => $now]);
-                    $res['lines']++;
+                    $snapshot[$book . ':' . $row['market']] = $row + [
+                        'sport' => $sport, 'event_id' => $id, 'bookmaker' => $book, 'fetched_at' => $now,
+                    ];
                 }
             }
+
+            if (! $this->db->transBegin()) {
+                throw new RuntimeException('Cannot begin game snapshot transaction');
+            }
+            try {
+                // Update the game row first, so concurrent writers serialize on the same event.
+                $this->upsert(self::T_GAMES, ['sport' => $sport, 'event_id' => $id], $game);
+                if (! $this->db->table(self::T_LINES)->where('sport', $sport)->where('event_id', $id)->delete()) {
+                    throw new RuntimeException('Cannot replace game lines');
+                }
+                foreach ($snapshot as $row) {
+                    if (! $this->db->table(self::T_LINES)->insert($row)) {
+                        throw new RuntimeException('Cannot insert game line');
+                    }
+                }
+                if (! $this->db->transStatus() || ! $this->db->transCommit()) {
+                    throw new RuntimeException('Game snapshot transaction failed');
+                }
+            } catch (\Throwable $error) {
+                $this->db->transRollback();
+                throw $error;
+            }
+
+            $res['games']++;
+            $res['modeled'] += $proj !== null ? 1 : 0;
+            $res['lines'] += count($snapshot);
         }
         // Finished games are no longer needed.
         $old = gmdate('Y-m-d H:i:s', time() - 2 * 86400);
@@ -231,7 +265,7 @@ final class GameLinesService
      * @param list<array> $games from upcomingGames()
      * @return list<array<string,mixed>>
      */
-    public function legs(array $games): array
+    public function legs(array $games, bool $perBook = false): array
     {
         if (! $this->tablesReady() || $games === []) {
             return [];
@@ -245,7 +279,7 @@ final class GameLinesService
             if ($g['proj_home'] === null || $g['proj_away'] === null) {
                 continue;
             }
-            foreach (self::pickLegs($g, $lines[$g['sport'] . ':' . $g['event_id']] ?? []) as $leg) {
+            foreach (self::pickLegs($g, $lines[$g['sport'] . ':' . $g['event_id']] ?? [], $perBook) as $leg) {
                 $out[] = $leg;
             }
         }
@@ -257,7 +291,7 @@ final class GameLinesService
      * @param list<array> $rows bf_sports_game_lines rows for one game
      * @return list<array<string,mixed>>
      */
-    public static function pickLegs(array $g, array $rows): array
+    public static function pickLegs(array $g, array $rows, bool $perBook = false): array
     {
         $cfg = self::SPORTS[$g['sport']];
         $margin = $g['proj_home'] - $g['proj_away'];
@@ -309,10 +343,11 @@ final class GameLinesService
             if ($p - $implied < self::MIN_EDGE || $ev <= 0 || $p < 0.2 || $p > 0.85) {
                 continue;
             }
-            if (isset($best[$sel]) && $best[$sel]['odds'] >= $price) {
-                continue; // keep the better price for the same bet
+            $key = $perBook ? $sel . ':' . $book : $sel;
+            if (isset($best[$key]) && $best[$key]['odds'] >= $price) {
+                continue; // keep the better price within the selected grouping
             }
-            $best[$sel] = [
+            $best[$key] = [
                 'sport'         => $g['sport'],
                 'event_id'      => $g['event_id'],
                 'event'         => $event,
@@ -324,6 +359,7 @@ final class GameLinesService
                 'line'          => $point,
                 'odds'          => $price,
                 'book'          => LineShoppingService::bookName($book),
+                'book_key'      => strtolower(trim($book)),
                 'model_prob'    => round($p, 4),
                 'market_prob'   => round($implied, 4),
                 'ev_per_dollar' => round($ev, 4),
@@ -467,9 +503,12 @@ final class GameLinesService
     private function upsert(string $table, array $where, array $row): void
     {
         if ($this->db->table($table)->where($where)->countAllResults() > 0) {
-            $this->db->table($table)->where($where)->update($row);
+            $ok = $this->db->table($table)->where($where)->update($row);
         } else {
-            $this->db->table($table)->insert($row);
+            $ok = $this->db->table($table)->insert($row);
+        }
+        if (! $ok) {
+            throw new RuntimeException('Game snapshot write failed');
         }
     }
 

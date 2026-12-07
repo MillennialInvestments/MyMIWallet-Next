@@ -669,7 +669,7 @@ class SportsController extends UserController
         $linesSvc = PropLinesService::fromEnv(db_connect());
         $gameLines = new GameLinesService(db_connect());
         $games = $gameLines->upcomingGames();
-        $legs = $gameLines->legs($games);
+        $legs = $gameLines->legs($games, true);
         // NFL games that only have player props (no game lines pulled yet) still count.
         $known = array_flip(array_map(static fn ($g) => $g['sport'] . ':' . $g['event_id'], $games));
         foreach ($linesSvc->upcomingGames() as $g) {
