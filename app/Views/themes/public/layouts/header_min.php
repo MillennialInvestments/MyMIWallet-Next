@@ -14,6 +14,8 @@ $cspNonce = $cspNonce ?? $csp['script'] ?? '';
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- The shared footer assumes jQuery is loaded by every public header. -->
+    <script src="<?= '/assets/vendor/jquery/jquery-3.6.0.min.js'; ?>"<?= script_nonce_attr() ?>></script>
 
     <title><?= esc($pageTitle) ?></title>
     <link rel="shortcut icon" href="<?= base_url('favicon.ico'); ?>" type="image/x-icon">

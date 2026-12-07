@@ -124,4 +124,27 @@ final class SameOriginThemeAssetsTest extends CIUnitTestCase
         }
     }
 
+
+    public function testMinimalPublicHeaderLoadsJqueryBeforeAuthenticationBody(): void
+    {
+        $header = (string) file_get_contents(APPPATH . 'Views/themes/public/layouts/header_min.php');
+        $footerScripts = (string) file_get_contents(APPPATH . 'Views/themes/public/layouts/js-links.php');
+        $layout = (string) file_get_contents(APPPATH . 'Views/Auth/layout.php');
+        $asset = '/assets/vendor/jquery/jquery-3.6.0.min.js';
+
+        $this->assertSame(1, substr_count($header, $asset));
+        $this->assertStringContainsString(
+            '<script src="<?= \'/assets/vendor/jquery/jquery-3.6.0.min.js\'; ?>"<?= script_nonce_attr() ?>></script>',
+            $header
+        );
+        $this->assertStringNotContainsString($asset, $footerScripts);
+        $this->assertLessThan(strpos($header, '</head>'), strpos($header, $asset));
+
+        $headerCall = strpos($layout, 'layouts\\header_min');
+        $body = strpos($layout, '<body');
+        $this->assertNotFalse($headerCall);
+        $this->assertNotFalse($body);
+        $this->assertLessThan($body, $headerCall);
+    }
+
 }
