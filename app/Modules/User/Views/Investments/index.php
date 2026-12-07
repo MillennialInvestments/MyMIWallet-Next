@@ -35,8 +35,15 @@
 // // log_message('debug', 'Investments\index L31 - $userInvestments Array: ' . (print_r($userInvestments, true)));
 $investmentOverview = $userInvestments['investmentOverview'] ?? []; 
 $forecastConfig = config('MyMIForecasting');
-$showHeatmap = $forecastConfig->features['confidenceHeatmaps'] ?? false;
-$showAccuracy = $forecastConfig->features['accuracyTracking'] ?? false;
+helper('premium');
+$forecastAnalyticsAllowed = false;
+try {
+    $forecastAnalyticsAllowed = premium_feature_enabled('investments.analytics', (int) ($cuID ?? 0));
+} catch (\Throwable $e) {
+    log_message('warning', 'Investments dashboard premium eligibility could not be resolved.');
+}
+$showHeatmap = $forecastAnalyticsAllowed && ($forecastConfig->features['confidenceHeatmaps'] ?? false);
+$showAccuracy = $forecastAnalyticsAllowed && ($forecastConfig->features['accuracyTracking'] ?? false);
 $heatmapTimeframes = $forecastConfig->heatmap['timeframes'] ?? ['5m', '15m', '1h'];
 $heatmapWindow = $forecastConfig->heatmap['defaultWindow'] ?? '6h';
 // log_message('debug', 'Investments\index L33 - $investmentOverview Array: ' . (print_r($investmentOverview, true)));
@@ -121,6 +128,7 @@ $actionCenterData['riskTools']       = $actionCenterData['riskTools']       ?? [
 $actionCenterData['insights']        = $actionCenterData['insights']        ?? [];
 ?>
 
+<?php if ($forecastAnalyticsAllowed): ?>
 <div class="nk-block">
     <div class="card card-bordered">
         <div class="card-inner">
@@ -228,6 +236,17 @@ $actionCenterData['insights']        = $actionCenterData['insights']        ?? [
         </div>
     </div>
 </div>
+<?php else: ?>
+<div class="nk-block">
+    <div class="card card-bordered">
+        <div class="card-inner">
+            <h6 class="subtitle">Forecast Intelligence</h6>
+            <p class="text-soft mb-2">Forecast analytics require an eligible membership.</p>
+            <a href="<?= esc(site_url('Memberships'), 'attr') ?>">View membership options</a>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <style <?= $nonce['style'] ?? '' ?>>
 @media only screen and (max-width: 768px) {
@@ -289,7 +308,7 @@ $actionCenterData['insights']        = $actionCenterData['insights']        ?? [
                     </div>
                     <div class="mt-3" id="investmentsHeatmapContainer" hidden>
                         <div class="table-responsive">
-                            <table class="table table-sm table-bordered align-middle text-center" id="investmentsHeatmapTable">
+                            <table class="table table-sm table-bordered align-middle text-center" id="investmentsToggleHeatmapTable">
                                 <thead>
                                     <tr>
                                         <th class="text-start">Ticker</th>
@@ -305,7 +324,7 @@ $actionCenterData['insights']        = $actionCenterData['insights']        ?? [
                                 </tbody>
                             </table>
                         </div>
-                        <div class="small text-soft" id="investmentsHeatmapStatus">Heatmap idle.</div>
+                        <div class="small text-soft" id="investmentsToggleHeatmapStatus">Heatmap idle.</div>
                     </div>
                 </div>
             </div>
@@ -462,12 +481,13 @@ $actionCenterData['insights']        = $actionCenterData['insights']        ?? [
     </div>
 </div>
 
+<?php if ($forecastAnalyticsAllowed): ?>
 <script <?= $nonce['script'] ?? '' ?>>
 document.addEventListener('DOMContentLoaded', () => {
     const heatmapToggle = document.getElementById('investmentsHeatmapToggle');
     const heatmapContainer = document.getElementById('investmentsHeatmapContainer');
-    const heatmapTable = document.getElementById('investmentsHeatmapTable');
-    const heatmapStatus = document.getElementById('investmentsHeatmapStatus');
+    const heatmapTable = document.getElementById('investmentsToggleHeatmapTable');
+    const heatmapStatus = document.getElementById('investmentsToggleHeatmapStatus');
     const heatmapTimeframes = <?= json_encode($heatmapTimeframes, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 
     const renderHeatmap = (payload, cached) => {
@@ -528,6 +548,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         try {
             const response = await fetch(`/API/Investments/getConfidenceHeatmap?timeframe=all&window=<?= esc($heatmapWindow, 'url') ?>`);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const json = await response.json();
             renderHeatmap(json?.data || {}, json?.cached);
         } catch (error) {
@@ -572,6 +593,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const loadAccuracy = async () => {
         try {
             const response = await fetch('/API/Investments/getForecastAccuracySummary?days=30');
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const json = await response.json();
             const data = json?.data || {};
 
@@ -683,7 +705,10 @@ document.addEventListener('DOMContentLoaded', function () {
     function loadHeatmap() {
         const timeframe = heatmapSelect?.value || '5m';
         fetch(`/API/Investments/getConfidenceHeatmap?timeframe=${encodeURIComponent(timeframe)}&window=60`)
-            .then(resp => resp.json())
+            .then(resp => {
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                return resp.json();
+            })
             .then(data => renderHeatmap(data))
             .catch(() => {
                 if (heatmapStatus) {
@@ -769,9 +794,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function loadAccuracySummary() {
         fetch('/API/Investments/getForecastAccuracySummary?window=7d')
-            .then(resp => resp.json())
+            .then(resp => {
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                return resp.json();
+            })
             .then(data => renderAccuracySummary(data))
-            .catch(() => {});
+            .catch(error => console.error('Accuracy summary load failed', error));
     }
 
     if (heatmapSelect) {
@@ -781,9 +809,14 @@ document.addEventListener('DOMContentLoaded', function () {
         heatmapRefresh.addEventListener('click', loadHeatmap);
     }
 
-    loadHeatmap();
-    loadAccuracySummary();
+    if (<?= $showHeatmap ? 'true' : 'false' ?> && heatmapTable) {
+        loadHeatmap();
+    }
+    if (<?= $showAccuracy ? 'true' : 'false' ?> && accuracyChartEl) {
+        loadAccuracySummary();
+    }
 });
 </script>
+<?php endif; // forecastAnalyticsAllowed ?>
 <?php // Month_to_Month owns its canvas initialization. ?>
        

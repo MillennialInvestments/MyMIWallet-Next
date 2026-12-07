@@ -1,5 +1,16 @@
 <!-- application/modules/User/views/Investments/index/Insights.php -->
-<?php $squeezeRadar = $squeezeRadar ?? []; ?>
+<?php
+$squeezeRadar = $squeezeRadar ?? [];
+helper(['premium', 'feature']);
+$watchlistAllowed = false;
+try {
+    $watchlistAllowed = feature_enabled('FEATURE_INVESTMENTS')
+        && feature_enabled('FEATURE_WATCHLIST')
+        && premium_feature_enabled('investments.watchlist', (int) ($cuID ?? 0));
+} catch (\Throwable $e) {
+    log_message('warning', 'Investments watchlist eligibility could not be resolved.');
+}
+?>
 <div class="nk-block nk-block-lg">
     <div class="row g-gs">
         <!-- Active Trades Section -->
@@ -87,6 +98,7 @@
                             <div class="card-title">
                                 <h6 class="title">My Watchlist</h6>
                             </div>
+                            <?php if ($watchlistAllowed): ?>
                             <div class="card-tools me-n1">
                                 <ul class="card-tools-nav">
                                     <li>
@@ -105,9 +117,11 @@
                                     </li>
                                 </ul>
                             </div>
+                            <?php endif; ?>
                         </div>
                     </div><!-- .card-inner -->
                     <div class="card-inner card-inner-md">
+                        <?php if ($watchlistAllowed): ?>
                         <div class="watchlist">
                             <table class="datatable-init nk-tb-list nk-tb-ulist" id="watchListDataTable" data-auto-responsive="false">
                                 <thead>
@@ -132,6 +146,10 @@
                                 </tbody>
                             </table>
                         </div>
+                        <?php else: ?>
+                            <p class="text-soft mb-2">Watchlist access requires an enabled feature and eligible membership.</p>
+                            <a href="<?= esc(site_url('Memberships'), 'attr') ?>">View membership options</a>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
@@ -215,6 +233,7 @@
 </div>
 
 <!-- Additional JavaScript for interactive elements -->
+<?php if ($watchlistAllowed): ?>
 <script <?= $nonce['script'] ?? '' ?>>
     // !! FIX THIS
     // document.getElementById('saveTrade').addEventListener('click', function(event) {
@@ -240,22 +259,9 @@
     //     });
     // });
 
-    // Function to fetch and refresh the watchlist
+    // Keep existing refresh entry points on the same authenticated request path.
     function refreshWatchlist() {
-        fetch(<?php echo '"' . site_url('API/Investments/GetUserWatchlist/') . '"'; ?>) // Update this URL to your method
-            .then(response => response.json())
-            .then(data => {
-                const watchlistTableBody = document.getElementById('watchlistTableBody');
-                watchlistTableBody.innerHTML = ''; // Clear existing rows
-                data.forEach(asset => {
-                    const row = `<tr class="nk-tb-item">
-                                    <td class="nk-tb-col">${asset.assetName}</td>
-                                    <td class="nk-tb-col">${asset.currentValue}</td>
-                                </tr>`;
-                    watchlistTableBody.innerHTML += row;
-                });
-            })
-            .catch(error => console.error('Error refreshing watchlist:', error));
+        return fetchWatchlistData();
     }
 
     document.addEventListener('DOMContentLoaded', function() {
@@ -263,19 +269,17 @@
     });
 
     function fetchWatchlistData() {
-        let baseUrl = <?php echo '"' . site_url('API/Investments/GetUserWatchlist/') . '"'; ?>;
-        let userID = <?php echo '"' . $cuID . '"'; ?>;
-        let apiURL = `${baseUrl}${userID}`;
-
-        fetch(apiURL)
-            .then(response => response.json())
+        const apiURL = '/API/Investments/GetUserWatchlist/' + <?= json_encode((string) (int) ($cuID ?? 0)) ?>;
+        return fetch(apiURL, { headers: { Accept: 'application/json' } })
             .then(response => {
-                console.log(response);
-                if (response.status === 'success') {
-                    populateWatchlistTable(response.data); // Ensure we pass the array to the function
-                } else {
-                    console.error('Failed to fetch data:', response.message);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            })
+            .then(response => {
+                if (response.status !== 'success' || !Array.isArray(response.data)) {
+                    throw new Error('Unexpected watchlist response');
                 }
+                populateWatchlistTable(response.data);
             })
             .catch(error => console.error('Error fetching watchlist data:', error));
     }
@@ -321,6 +325,7 @@
     // Nothing called them, and they fetched a symbol-search URL that never returned prices.
     // The watchlist table is filled by the request above.
 </script>
+<?php endif; // watchlistAllowed ?>
 <script <?= $nonce['script'] ?? '' ?>>
     $(document).ready(function() {
         initDataTableSafe($('#activeTradeDataTable'),{
