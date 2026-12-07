@@ -23,6 +23,8 @@ $viewFileData               = [
 <html lang="en" data-env="<?= esc(strtolower(ENVIRONMENT), 'attr') ?>">
 <head>  
     <link rel="shortcut icon" type="image/png" href="/favicon.ico">
+    <!-- Load jQuery before any body view can register a ready callback. -->
+    <script src="<?= '/assets/vendor/jquery/jquery-3.6.0.min.js'; ?>"<?= script_nonce_attr() ?>></script>
     <?= view('themes/public/layouts/metadata-information', $viewFileData); ?>
     <?= view('themes/public/layouts/header-information', $viewFileData); ?>
     <?= view('themes/public/layouts/css-links'); ?>

@@ -5,6 +5,8 @@
   <?php helper('security'); ?>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <!-- Load jQuery before any body view can register a ready callback. -->
+    <script src="<?= '/assets/vendor/jquery/jquery-3.6.0.min.js'; ?>"<?= script_nonce_attr() ?>></script>
     <title><?= esc($pageTitle ?? 'Dashboard'); ?></title>
     <?php echo view('themes/dashboard/layouts/metadata-information', ['pageTitle' => $pageTitle ?? null, 'pageName' => $pageName ?? null, 'siteSettings' => $siteSettings ?? null]); ?>
     <?php echo view('themes/dashboard/layouts/header-information', [
