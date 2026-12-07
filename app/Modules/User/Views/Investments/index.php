@@ -45,7 +45,11 @@ try {
 $showHeatmap = $forecastAnalyticsAllowed && ($forecastConfig->features['confidenceHeatmaps'] ?? false);
 $showAccuracy = $forecastAnalyticsAllowed && ($forecastConfig->features['accuracyTracking'] ?? false);
 $heatmapTimeframes = $forecastConfig->heatmap['timeframes'] ?? ['5m', '15m', '1h'];
-$heatmapWindow = $forecastConfig->heatmap['defaultWindow'] ?? '6h';
+$heatmapWindow = (string) ($forecastConfig->heatmap['defaultWindow'] ?? '6h');
+$heatmapWindowMinutes = 360;
+if (preg_match('/^(\d+)([mhd])$/i', $heatmapWindow, $windowParts) === 1) {
+    $heatmapWindowMinutes = max(1, min(1440, (int) $windowParts[1] * ['m' => 1, 'h' => 60, 'd' => 1440][strtolower($windowParts[2])]));
+}
 // log_message('debug', 'Investments\index L33 - $investmentOverview Array: ' . (print_r($investmentOverview, true)));
 $subViewData = [
     'beta' => $beta,
@@ -135,7 +139,7 @@ $actionCenterData['insights']        = $actionCenterData['insights']        ?? [
             <div class="card-title-group align-start mb-3">
                 <div class="card-title">
                     <h6 class="subtitle">Forecast Intelligence</h6>
-                    <span class="text-soft">Heatmap confidence, accuracy tracking, and manual refresh controls.</span>
+                    <span class="text-soft">Confidence snapshots, accuracy tracking, and manual refresh controls. The confidence API does not return separate timeframe values.</span>
                 </div>
             </div>
             <ul class="nav nav-tabs mb-3" id="forecastTabs" role="tablist">
@@ -163,8 +167,8 @@ $actionCenterData['insights']        = $actionCenterData['insights']        ?? [
                             <thead>
                                 <tr>
                                     <th>Ticker</th>
-                                    <th>5m</th>
-                                    <th>10m</th>
+                                    <th>Confidence</th>
+                                    <th>Direction</th>
                                     <th>Updated</th>
                                     <th class="text-end">Actions</th>
                                 </tr>
@@ -294,7 +298,7 @@ $actionCenterData['insights']        = $actionCenterData['insights']        ?? [
                     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                         <div>
                             <h6 class="subtitle mb-1">Confidence Heatmap</h6>
-                            <div class="text-soft small">Toggle to reveal cached conviction signals across watchlist tickers.</div>
+                            <div class="text-soft small">Toggle to reveal available confidence snapshots. Individual timeframe values are not supplied by the current endpoint.</div>
                         </div>
                         <div class="d-flex align-items-center gap-3">
                             <div class="form-check form-switch">
@@ -312,14 +316,14 @@ $actionCenterData['insights']        = $actionCenterData['insights']        ?? [
                                 <thead>
                                     <tr>
                                         <th class="text-start">Ticker</th>
-                                        <?php foreach ($heatmapTimeframes as $timeframe): ?>
-                                            <th><?= esc($timeframe); ?></th>
-                                        <?php endforeach; ?>
+                                        <th>Confidence</th>
+                                        <th>Direction</th>
+                                        <th>Updated</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <tr>
-                                        <td colspan="<?= count($heatmapTimeframes) + 1 ?>" class="text-soft">Toggle heatmap to load cached data.</td>
+                                        <td colspan="4" class="text-soft">Toggle heatmap to load cached data.</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -488,55 +492,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const heatmapContainer = document.getElementById('investmentsHeatmapContainer');
     const heatmapTable = document.getElementById('investmentsToggleHeatmapTable');
     const heatmapStatus = document.getElementById('investmentsToggleHeatmapStatus');
-    const heatmapTimeframes = <?= json_encode($heatmapTimeframes, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 
-    const renderHeatmap = (payload, cached) => {
-        if (!heatmapTable) {
-            return;
-        }
+    const renderHeatmap = (payload) => {
+        if (!heatmapTable) return;
         const tbody = heatmapTable.querySelector('tbody');
-        tbody.innerHTML = '';
-        const tickers = payload?.tickers || Object.keys(payload?.grid || {});
-
-        if (!tickers.length) {
-            tbody.innerHTML = `<tr><td colspan="${heatmapTimeframes.length + 1}" class="text-soft">No cached heatmap data yet.</td></tr>`;
-            if (heatmapStatus) {
-                heatmapStatus.textContent = cached ? 'Cache ready.' : 'Waiting for cached confidence data.';
-            }
-            return;
+        tbody.replaceChildren();
+        const entries = Object.entries(payload);
+        if (!entries.length) {
+            const cell = tbody.insertRow().insertCell();
+            cell.colSpan = 4;
+            cell.textContent = 'No confidence snapshots available.';
         }
-
-        tickers.slice(0, 15).forEach((ticker) => {
-            const row = document.createElement('tr');
-            const label = document.createElement('td');
-            label.className = 'text-start fw-semibold';
-            label.textContent = ticker;
-            row.appendChild(label);
-
-            heatmapTimeframes.forEach((tf) => {
-                const cell = document.createElement('td');
-                const value = payload?.grid?.[ticker]?.[tf];
-                const confidence = Number.isFinite(Number(value)) ? Number(value) : null;
-                cell.textContent = confidence !== null ? `${confidence}%` : '—';
-                if (confidence !== null) {
-                    if (confidence <= 40) {
-                        cell.classList.add('bg-danger', 'text-white');
-                    } else if (confidence <= 65) {
-                        cell.classList.add('bg-warning', 'text-dark');
-                    } else {
-                        cell.classList.add('bg-success', 'text-white');
-                    }
-                    cell.title = `${ticker} ${tf}: ${confidence}%`;
-                }
-                row.appendChild(cell);
+        entries.slice(0, 15).forEach(([ticker, snapshot]) => {
+            const row = tbody.insertRow();
+            const confidence = snapshot?.confidence;
+            const valid = typeof confidence === 'number' && Number.isFinite(confidence);
+            [ticker, valid ? confidence + '%' : '—', snapshot?.direction ?? '—', snapshot?.updated_at ?? '—'].forEach(value => {
+                row.insertCell().textContent = String(value);
             });
-
-            tbody.appendChild(row);
         });
-
-        if (heatmapStatus) {
-            heatmapStatus.textContent = cached ? 'Using cached confidence snapshots.' : 'Heatmap cache refreshed.';
-        }
+        if (heatmapStatus) heatmapStatus.textContent = entries.length ? 'Confidence snapshots loaded.' : 'No confidence snapshots available.';
     };
 
     const loadHeatmap = async () => {
@@ -547,10 +522,11 @@ document.addEventListener('DOMContentLoaded', () => {
             heatmapStatus.textContent = 'Loading heatmap...';
         }
         try {
-            const response = await fetch(`/API/Investments/getConfidenceHeatmap?timeframe=all&window=<?= esc($heatmapWindow, 'url') ?>`);
+            const response = await fetch(`/API/Investments/getConfidenceHeatmap?timeframe=all&window=<?= $heatmapWindowMinutes ?>`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const json = await response.json();
-            renderHeatmap(json?.data || {}, json?.cached);
+            if (json?.status !== 'success' || !json.data || typeof json.data !== 'object') throw new Error('Unexpected heatmap response');
+            renderHeatmap(json.data);
         } catch (error) {
             console.error('Heatmap load failed', error);
             if (heatmapStatus) {
@@ -585,7 +561,13 @@ document.addEventListener('DOMContentLoaded', () => {
         items.forEach((item) => {
             const li = document.createElement('li');
             li.className = 'list-group-item d-flex justify-content-between align-items-center';
-            li.innerHTML = formatter(item);
+            const [label, value] = formatter(item);
+            const text = document.createElement('span');
+            text.textContent = label;
+            const badge = document.createElement('span');
+            badge.className = 'badge bg-outline-primary';
+            badge.textContent = value;
+            li.append(text, badge);
             container.appendChild(li);
         });
     };
@@ -595,30 +577,14 @@ document.addEventListener('DOMContentLoaded', () => {
             const response = await fetch('/API/Investments/getForecastAccuracySummary?days=30');
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const json = await response.json();
-            const data = json?.data || {};
-
-            if (accuracyRolling7) {
-                const rolling7 = data?.rolling?.['7d'];
-                accuracyRolling7.textContent = rolling7
-                    ? `Hit Rate ${rolling7.hitRate}% (${rolling7.hits}/${rolling7.total}) • Avg MFE ${rolling7.avgMfe} • Avg MAE ${rolling7.avgMae}`
-                    : '--';
-            }
-            if (accuracyRolling30) {
-                const rolling30 = data?.rolling?.['30d'];
-                accuracyRolling30.textContent = rolling30
-                    ? `Hit Rate ${rolling30.hitRate}% (${rolling30.hits}/${rolling30.total}) • Avg MFE ${rolling30.avgMfe} • Avg MAE ${rolling30.avgMae}`
-                    : '--';
-            }
-
-            renderAccuracyList(accuracyByTimeframe, data?.byTimeframe, (item) =>
-                `<span>${item.label}</span><span class="badge bg-outline-primary">${item.hitRate}% (${item.hits}/${item.total})</span>`
-            );
-            renderAccuracyList(accuracyByDirection, data?.byDirection, (item) =>
-                `<span>${item.label}</span><span class="badge bg-outline-primary">${item.hitRate}% (${item.hits}/${item.total})</span>`
-            );
-            renderAccuracyList(accuracyConfidence, data?.confidenceCorrelation, (item) =>
-                `<span>${item.bucket}</span><span class="badge bg-outline-primary">${item.hitRate}% (${item.total})</span>`
-            );
+            if (json?.status !== 'success' || !json.data || typeof json.data !== 'object') throw new Error('Unexpected accuracy response');
+            const data = json.data;
+            if (accuracyRolling7) accuracyRolling7.textContent = data.rollingHitRate?.['7d'] == null ? '—' : data.rollingHitRate['7d'] + '%';
+            if (accuracyRolling30) accuracyRolling30.textContent = data.rollingHitRate?.['30d'] == null ? '—' : data.rollingHitRate['30d'] + '%';
+            const format = item => [String(item.label ?? '—'), String(item.hit_rate ?? '—') + '% (' + String(item.hits ?? '—') + '/' + String(item.total ?? '—') + ')'];
+            renderAccuracyList(accuracyByTimeframe, data.accuracyByTimeframe, format);
+            renderAccuracyList(accuracyByDirection, data.accuracyByDirection, format);
+            renderAccuracyList(accuracyConfidence, data.confidenceBuckets, format);
         } catch (error) {
             console.error('Accuracy load failed', error);
         }
@@ -663,53 +629,57 @@ document.addEventListener('DOMContentLoaded', function () {
     function renderHeatmap(data) {
         if (!heatmapTable) return;
         const tbody = heatmapTable.querySelector('tbody');
-        tbody.innerHTML = '';
+        tbody.replaceChildren();
+        const entries = Object.entries(data);
+        if (!entries.length) {
+            const cell = tbody.insertRow().insertCell();
+            cell.colSpan = 5;
+            cell.textContent = 'No forecast data available.';
+        }
 
-        (data.matrix || []).forEach(row => {
-            const info5m = row.timeframes?.['5m'] || { confidence: 0 };
-            const info10m = row.timeframes?.['10m'] || { confidence: 0 };
-            const updatedAt = Object.values(row.timeframes || {}).map(item => item.updated_at).filter(Boolean).sort().pop() || '—';
+        entries.forEach(([ticker, snapshot]) => {
+            const row = tbody.insertRow();
+            const confidence = snapshot?.confidence;
+            row.insertCell().textContent = ticker;
+            const confidenceCell = row.insertCell();
+            const badge = document.createElement('span');
+            const valid = typeof confidence === 'number' && Number.isFinite(confidence);
+            badge.className = 'badge ' + (valid ? badgeClass(confidence) : 'bg-secondary');
+            badge.textContent = valid ? confidence + '%' : '—';
+            confidenceCell.appendChild(badge);
+            row.insertCell().textContent = snapshot?.direction ?? '—';
+            row.insertCell().textContent = snapshot?.updated_at ?? '—';
+            const actionCell = row.insertCell();
+            actionCell.className = 'text-end';
 
-            const tr = document.createElement('tr');
-            tr.innerHTML = `
-                <td><strong>${row.ticker}</strong></td>
-                <td><span class=\"badge ${badgeClass(info5m.confidence)}\">${info5m.confidence}%</span></td>
-                <td><span class=\"badge ${badgeClass(info10m.confidence)}\">${info10m.confidence}%</span></td>
-                <td class=\"small text-soft\">${updatedAt}</td>
-                <td class=\"text-end\"></td>
-            `;
-
-            const actionCell = tr.querySelector('td.text-end');
             const viewButton = document.createElement('button');
             viewButton.type = 'button';
             viewButton.className = 'btn btn-sm btn-outline-primary me-1';
             viewButton.textContent = 'View Details';
-            viewButton.addEventListener('click', () => openForecastModal(row.ticker));
+            viewButton.addEventListener('click', () => openForecastModal(ticker));
 
             const reforecastButton = document.createElement('button');
             reforecastButton.type = 'button';
             reforecastButton.className = 'btn btn-sm btn-outline-warning';
             reforecastButton.textContent = 'Re-Forecast';
-            reforecastButton.addEventListener('click', () => reforecastTicker(row.ticker));
-
-            actionCell.appendChild(viewButton);
-            actionCell.appendChild(reforecastButton);
-            tbody.appendChild(tr);
+            reforecastButton.addEventListener('click', () => reforecastTicker(ticker));
+            actionCell.append(viewButton, reforecastButton);
         });
-
-        if (heatmapStatus) {
-            heatmapStatus.textContent = data.matrix && data.matrix.length ? 'Heatmap updated.' : 'No forecast data available.';
-        }
+        if (heatmapStatus) heatmapStatus.textContent = entries.length ? 'Confidence snapshots loaded.' : 'No forecast data available.';
     }
 
     function loadHeatmap() {
+        if (!<?= $showHeatmap ? 'true' : 'false' ?> || !heatmapTable) return;
         const timeframe = heatmapSelect?.value || '5m';
         fetch(`/API/Investments/getConfidenceHeatmap?timeframe=${encodeURIComponent(timeframe)}&window=60`)
             .then(resp => {
                 if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                 return resp.json();
             })
-            .then(data => renderHeatmap(data))
+            .then(json => {
+                if (json?.status !== 'success' || !json.data || typeof json.data !== 'object') throw new Error('Unexpected heatmap response');
+                renderHeatmap(json.data);
+            })
             .catch(() => {
                 if (heatmapStatus) {
                     heatmapStatus.textContent = 'Unable to load heatmap.';
@@ -731,7 +701,10 @@ document.addEventListener('DOMContentLoaded', function () {
             },
             body: payload.toString(),
         })
-            .then(resp => resp.json())
+            .then(resp => {
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                return resp.json();
+            })
             .then(() => loadHeatmap())
             .catch(() => {
                 if (heatmapStatus) {
@@ -745,17 +718,18 @@ document.addEventListener('DOMContentLoaded', function () {
         tableBody.innerHTML = '';
         (rows || []).forEach(row => {
             const tr = document.createElement('tr');
-            tr.innerHTML = `
-                <td>${row.label}</td>
-                <td class=\"text-end\">${row.hit_rate}%</td>
-            `;
+            const label = tr.insertCell();
+            label.textContent = row.label ?? '—';
+            const rate = tr.insertCell();
+            rate.className = 'text-end';
+            rate.textContent = row.hit_rate == null ? '—' : row.hit_rate + '%';
             tableBody.appendChild(tr);
         });
     }
 
     function renderAccuracySummary(data) {
-        if (rolling7d) rolling7d.textContent = `${data.rollingHitRate?.['7d'] ?? 0}%`;
-        if (rolling30d) rolling30d.textContent = `${data.rollingHitRate?.['30d'] ?? 0}%`;
+        if (rolling7d) rolling7d.textContent = data.rollingHitRate?.['7d'] == null ? '—' : data.rollingHitRate['7d'] + '%';
+        if (rolling30d) rolling30d.textContent = data.rollingHitRate?.['30d'] == null ? '—' : data.rollingHitRate['30d'] + '%';
         if (accuracyUpdated) accuracyUpdated.textContent = data.lastEvaluatedAt || '--';
 
         if (confidenceBuckets) {
@@ -763,7 +737,11 @@ document.addEventListener('DOMContentLoaded', function () {
             (data.confidenceBuckets || []).forEach(bucket => {
                 const li = document.createElement('li');
                 li.className = 'd-flex justify-content-between small mb-1';
-                li.innerHTML = `<span>${bucket.label}</span><span>${bucket.hit_rate}%</span>`;
+                const label = document.createElement('span');
+                label.textContent = bucket.label ?? '—';
+                const rate = document.createElement('span');
+                rate.textContent = bucket.hit_rate == null ? '—' : bucket.hit_rate + '%';
+                li.append(label, rate);
                 confidenceBuckets.appendChild(li);
             });
         }
@@ -793,12 +771,15 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function loadAccuracySummary() {
-        fetch('/API/Investments/getForecastAccuracySummary?window=7d')
+        fetch('/API/Investments/getForecastAccuracySummary?days=7')
             .then(resp => {
                 if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                 return resp.json();
             })
-            .then(data => renderAccuracySummary(data))
+            .then(json => {
+                if (json?.status !== 'success' || !json.data || typeof json.data !== 'object') throw new Error('Unexpected accuracy response');
+                renderAccuracySummary(json.data);
+            })
             .catch(error => console.error('Accuracy summary load failed', error));
     }
 

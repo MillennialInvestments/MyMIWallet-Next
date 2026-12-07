@@ -54,4 +54,23 @@ final class InvestmentsPremiumGatingTest extends CIUnitTestCase
         $this->assertStringContainsString('!response.ok', $view);
         $this->assertStringContainsString('Array.isArray(response.data)', $view);
     }
+
+    public function testEligibleWidgetsConsumeCanonicalApiEnvelopeAndSnapshotShape(): void
+    {
+        $view = (string) file_get_contents(APPPATH . 'Modules/User/Views/Investments/index.php');
+        $this->assertSame(2, substr_count($view, 'renderHeatmap(json.data)'));
+        $this->assertStringContainsString('renderAccuracySummary(json.data)', $view);
+        $this->assertStringContainsString('Object.entries(payload)', $view);
+        $this->assertStringContainsString('Object.entries(data)', $view);
+        $this->assertStringNotContainsString('data.matrix', $view);
+        $this->assertStringNotContainsString('payload?.grid', $view);
+        $this->assertStringContainsString('data.accuracyByTimeframe', $view);
+        $this->assertStringContainsString('data.accuracyByDirection', $view);
+        $this->assertStringContainsString('data.confidenceBuckets', $view);
+        $this->assertStringContainsString('getForecastAccuracySummary?days=7', $view);
+        $this->assertStringNotContainsString('getForecastAccuracySummary?window=7d', $view);
+        $this->assertStringContainsString('window=<?= $heatmapWindowMinutes ?>', $view);
+        $this->assertStringContainsString('The confidence API does not return separate timeframe values.', $view);
+    }
+
 }
