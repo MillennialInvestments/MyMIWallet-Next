@@ -16,6 +16,7 @@
 #   sudo bash mymi-staging.sh reset-testers # recreate both test accounts with the saved passwords
 #   sudo bash mymi-staging.sh admin-user <email> # provision or update an admin email with full MyMI Auth & Shield access
 #   sudo bash mymi-staging.sh auth-basic on|off  # toggle Nginx HTTP basic auth prompt
+#   sudo bash mymi-staging.sh paypal-webhook-open # let PayPal reach /API/PayPal/Webhook past the password prompt
 #
 # What it never does: write to the live database, the live site folder, the
 # live .env, or the live nginx site. It reads the live .env (for DB host/port
@@ -487,6 +488,44 @@ auth_basic_toggle() {
   esac
 }
 
+# PayPal cannot answer the staging password prompt, so its webhook path gets
+# its own exact location without auth_basic. Only that one path opens; the
+# app's paypalWebhook filter still asks PayPal to confirm every signature.
+# Idempotent; backs the site file up first and restores it if nginx -t fails.
+paypal_webhook_open() {
+  local site fpm bak
+  site="$(find /etc/nginx/sites-available -name "*$HOST*" -type f 2>/dev/null | head -1 || true)"
+  [ -n "$site" ] || site="$NGINX_SITE"
+  [ -f "$site" ] || die "staging nginx site not found ($site); run: sudo bash $0 vhost"
+  if grep -q 'location = /API/PayPal/Webhook' "$site"; then
+    echo "PayPal webhook path already open on $HOST ($site); nothing changed"; return 0
+  fi
+  grep -qE '^[[:space:]]*location / \{' "$site" || die "no 'location / {' block in $site; nothing changed"
+  fpm="$(fastcgi_target)" || die "cannot find the fastcgi_pass target; nothing changed"
+  bak="$site.bak-paypal-webhook-$(date -u +%Y%m%dT%H%M%SZ)"
+  cp -p "$site" "$bak"
+  awk -v fpm="$fpm" '
+    /^[[:space:]]*location \/ \{/ {
+      print "    location = /API/PayPal/Webhook {"
+      print "        auth_basic off;"
+      print "        include fastcgi_params;"
+      print "        fastcgi_param SCRIPT_FILENAME $realpath_root/index.php;"
+      print "        fastcgi_param SCRIPT_NAME /index.php;"
+      print "        fastcgi_param DOCUMENT_ROOT $realpath_root;"
+      print "        fastcgi_pass " fpm ";"
+      print "    }"
+    }
+    { print }
+  ' "$bak" > "$site"
+  if nginx -t 2>/tmp/mymi-staging-nginx.txt; then
+    systemctl reload nginx
+    echo "PayPal webhook path open on $HOST (backup $bak)"
+  else
+    cp -p "$bak" "$site"; cat /tmp/mymi-staging-nginx.txt
+    die "nginx config test failed; $site restored from $bak"
+  fi
+}
+
 # Live form test against staging only, signed in as the tester account. The
 # harness itself refuses production, refuses hosts not listed below, and skips
 # every destructive target (money, mail, deletes, password, admin jobs).
@@ -627,6 +666,7 @@ tester-check) tester_check ;;
 reset-testers) test_accounts; tester_check ;;
 admin-user) admin_user "$ARG" ;;
 auth-basic) auth_basic_toggle "$ARG" ;;
+paypal-webhook-open) paypal_webhook_open ;;
 smart) storage_ok=1; for d in $(lsblk -dno NAME,TYPE | awk '$2=="disk"{print "/dev/"$1}'); do smart_disk "$d"; done; [ "$storage_ok" = 1 ] && echo "SMART: all drives that answered report healthy" || echo "SMART: at least one drive is NOT healthy" ;;
-*) sed -n '2,18p' "$0"; exit 1 ;;
+*) sed -n '2,19p' "$0"; exit 1 ;;
 esac

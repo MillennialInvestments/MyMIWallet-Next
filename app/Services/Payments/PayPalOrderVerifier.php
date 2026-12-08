@@ -14,6 +14,11 @@ namespace App\Services\Payments;
  * Needs PAYPAL_REST_CLIENT_ID and PAYPAL_REST_SECRET in .env (PAYPAL_REST_MODE
  * = live or sandbox, default live). Without them every order is "not_configured"
  * and nothing gets credited.
+ *
+ * PAYPAL_MERCHANT_ID is the merchant (payer) id of the business account that
+ * must receive the money. The browser creates the order, so a buyer could set
+ * the payee to their own PayPal account and "pay" themselves; with the id set,
+ * such an order is refused (wrong_payee). In live mode it is required.
  */
 class PayPalOrderVerifier
 {
@@ -27,12 +32,28 @@ class PayPalOrderVerifier
 
     public static function configured(): bool
     {
-        return (string) env('PAYPAL_REST_CLIENT_ID', '') !== '' && (string) env('PAYPAL_REST_SECRET', '') !== '';
+        if ((string) env('PAYPAL_REST_CLIENT_ID', '') === '' || (string) env('PAYPAL_REST_SECRET', '') === '') {
+            return false;
+        }
+
+        // Live money is only accepted when we know which account must receive it.
+        return self::sandbox() || self::merchantId() !== '';
+    }
+
+    public static function sandbox(): bool
+    {
+        return strtolower(trim((string) env('PAYPAL_REST_MODE', 'live'))) === 'sandbox';
+    }
+
+    /** The merchant id that must be the payee of every order, or '' when not set. */
+    public static function merchantId(): string
+    {
+        return strtoupper(trim((string) env('PAYPAL_MERCHANT_ID', '')));
     }
 
     private function base(): string
     {
-        return strtolower((string) env('PAYPAL_REST_MODE', 'live')) === 'sandbox'
+        return self::sandbox()
             ? 'https://api-m.sandbox.paypal.com'
             : 'https://api-m.paypal.com';
     }
@@ -93,6 +114,14 @@ class PayPalOrderVerifier
         $amount = (float) ($capture['amount']['value'] ?? $unit['amount']['value'] ?? 0);
         $currency = (string) ($capture['amount']['currency_code'] ?? $unit['amount']['currency_code'] ?? '');
         $captured = $status === 'COMPLETED' && is_array($capture) && ($capture['status'] ?? '') === 'COMPLETED';
+
+        $merchant = self::merchantId();
+        $payee = strtoupper(trim((string) ($unit['payee']['merchant_id'] ?? '')));
+        if ($captured && $merchant !== '' && $payee !== $merchant) {
+            log_message('warning', 'PayPal order {order} paid a different account; not credited', ['order' => $orderId]);
+
+            return ['ok' => false, 'reason' => 'wrong_payee', 'status' => $status, 'amount' => $amount, 'currency' => $currency];
+        }
 
         return [
             'ok'       => $captured && $amount > 0,

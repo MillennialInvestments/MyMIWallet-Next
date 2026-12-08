@@ -75,9 +75,18 @@
                 <h4>Transaction Fees</h4>
                 <p>MyMI Wallet charges a 1% service fee on all transactions, plus a network fee for blockchain transactions. These fees are subject to change.</p>
                 <h4>Payment Methods</h4>
-                <p>You can fund your account using ACH payments, wire transfers, or other methods specified by MyMI Wallet. All transactions are final and non-reversible.</p>
+                <p>You can fund your account using ACH payments, wire transfers, or other methods specified by MyMI Wallet. Except for paid memberships (see below), all transactions are final and non-reversible.</p>
                 <h4>Refund Policy</h4>
                 <p>Due to the nature of cryptocurrency transactions, refunds are not possible once a transaction has been confirmed on the blockchain.</p>
+                <h4>Paid Memberships</h4>
+                <p>Starter, Basic, Pro and Premium memberships are paid in US dollars through PayPal at the price shown on the plan page when you buy. The transaction fee above does not apply to membership payments.</p>
+                <ul class="list-group list-group-numbered border-0 pb-3">
+                    <li class="list-group-item border-0"><strong>Single payment:</strong> one payment buys 30 days of access to that plan. It does not renew. Buying the same plan again while it is active adds 30 days.</li>
+                    <li class="list-group-item border-0"><strong>Monthly auto-renew (where offered):</strong> your PayPal account is charged the plan price once a month until you cancel. Each payment extends your access for the following month.</li>
+                    <li class="list-group-item border-0"><strong>Cancelling:</strong> you can turn off auto-renew at any time on your plan page ("Turn off auto-renew") or in your PayPal account under automatic payments. No further charges are made, and you keep access until the end of the period you have already paid for.</li>
+                    <li class="list-group-item border-0"><strong>Price changes:</strong> we will tell you by email before a new price applies to an auto-renewing membership, and you can cancel before it does.</li>
+                    <li class="list-group-item border-0"><strong>Refunds:</strong> if you were charged in error or could not use the service you paid for, contact <a href="mailto:support@mymiwallet.com">support@mymiwallet.com</a> with your PayPal receipt. Approved refunds go back to the original PayPal payment, and access paid for by a refunded payment ends.</li>
+                </ul>
 
                 <h3>6. Data Privacy</h3>
                 <h4>Data Collection</h4>

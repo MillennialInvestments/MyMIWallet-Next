@@ -14,7 +14,8 @@ helper(['feature', 'cuID', 'csp']);
 $mmPlan     = config('MembershipPlans')->find((string) ($checkoutPlan ?? ''));
 $mmOpen     = function_exists('feature_enabled') && feature_enabled('FEATURE_MEMBERSHIP_PURCHASES');
 $mmClientId = (string) env('PAYPAL_REST_CLIENT_ID', '');
-$mmSecretOk = (string) env('PAYPAL_REST_SECRET', '') !== '';
+// Keys, plus (in live mode) the merchant id that every payment must reach.
+$mmSecretOk = \App\Services\Payments\PayPalOrderVerifier::configured();
 $mmUserId   = function_exists('getCuID') ? (int) (getCuID() ?? 0) : 0;
 $mmReady    = $mmPlan !== null && $mmOpen && $mmClientId !== '' && $mmSecretOk;
 $mmNotice   = '';
@@ -100,6 +101,14 @@ document.addEventListener('DOMContentLoaded', function () {
     note.textContent = monthly
         ? '$' + price + ' billed every month until you cancel. You can turn off auto-renew at any time on this page or in your PayPal account.'
         : 'One payment of $' + price + ' for <?= (int) $mmPlan['days'] ?> days of access. It does not renew automatically.';
+    note.appendChild(document.createTextNode(' By paying you agree to the '));
+    var terms = document.createElement('a');
+    terms.href = <?= json_encode(site_url('terms-of-service')) ?>;
+    terms.target = '_blank';
+    terms.rel = 'noopener';
+    terms.textContent = 'Terms of Service';
+    note.appendChild(terms);
+    note.appendChild(document.createTextNode('.'));
     box.parentNode.insertBefore(note, box);
     if (monthly) {
         var once = document.createElement('a');
