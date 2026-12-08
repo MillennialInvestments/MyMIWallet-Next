@@ -49,7 +49,7 @@ class SiteSettings extends BaseConfig
         // Budgeting Management
         public $monthlySavingsPercentage        = 0.2;
         // Membership Management
-        public $customizableMemberships         = 1;
+        public $customizableMemberships         = 0; // custom bundles have no checkout yet (Jan 1 launch is fixed plans only)
         public $memberStarterFee                = '9.99';
         public $memberBasicFee                  = '29.99';
         public $memberProFee                    = '49.99';

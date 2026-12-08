@@ -71,6 +71,11 @@ class PayPalSmokeTestAPIController extends BaseController
         if ($guard = $this->guardTesterAccess()) {
             return $guard;
         }
+        // A simulated purchase grants a paid plan with no money moving. It runs only
+        // against the PayPal sandbox on staging or a dev box, never on the live site.
+        if (! \App\Services\Payments\PayPalOrderVerifier::sandbox() || ! ($this->isStagingHost() || ENVIRONMENT !== 'production')) {
+            return $this->failForbidden('Purchase simulation runs only on staging with PAYPAL_REST_MODE=sandbox.');
+        }
 
         $userId   = (int) (session('cuID') ?? session('user_id') ?? (function_exists('auth') && auth()->loggedIn() ? auth()->id() : 0));
         $planSlug = strtolower(trim((string) ($this->request->getPost('plan') ?? 'starter')));
@@ -91,8 +96,7 @@ class PayPalSmokeTestAPIController extends BaseController
             return $this->failUnauthorized('Authentication required to run PayPal diagnostic tests.');
         }
 
-        $host = (string) ($this->request->getUri()->getHost() ?? $_SERVER['HTTP_HOST'] ?? '');
-        $isStaging = str_contains($host, 'staging') || str_contains($host, 'localhost') || str_contains($host, '127.0.0.1');
+        $isStaging = $this->isStagingHost();
         $isDevEnv  = ENVIRONMENT !== 'production';
 
         $siteSettings = config('SiteSettings');
@@ -107,5 +111,12 @@ class PayPalSmokeTestAPIController extends BaseController
         }
 
         return null;
+    }
+
+    private function isStagingHost(): bool
+    {
+        $host = strtolower((string) ($this->request->getUri()->getHost() ?? ''));
+
+        return str_starts_with($host, 'staging.') || $host === 'localhost' || $host === '127.0.0.1';
     }
 }

@@ -40,9 +40,10 @@ final class FormFeatureServicesTest extends CIUnitTestCase
         }
         // tableExists() caches the table list; later tests create their own tables.
         $db->resetDataCache();
-        putenv('PAYPAL_REST_CLIENT_ID');
-        putenv('PAYPAL_REST_SECRET');
-        unset($_ENV['PAYPAL_REST_CLIENT_ID'], $_ENV['PAYPAL_REST_SECRET'], $_SERVER['PAYPAL_REST_CLIENT_ID'], $_SERVER['PAYPAL_REST_SECRET']);
+        foreach (['PAYPAL_REST_CLIENT_ID', 'PAYPAL_REST_SECRET', 'PAYPAL_MERCHANT_ID', 'PAYPAL_REST_MODE'] as $key) {
+            putenv($key);
+            unset($_ENV[$key], $_SERVER[$key]);
+        }
         parent::tearDown();
     }
 
@@ -136,6 +137,7 @@ final class FormFeatureServicesTest extends CIUnitTestCase
     {
         putenv('PAYPAL_REST_CLIENT_ID=test-id');
         putenv('PAYPAL_REST_SECRET=test-secret');
+        putenv('PAYPAL_MERCHANT_ID=MERCHANT123');
         $order = ['status' => 'APPROVED', 'purchase_units' => [['amount' => ['value' => '50.00', 'currency_code' => 'USD']]]];
         $http = static function (string $method, string $url) use (&$order): array {
             if (str_contains($url, '/oauth2/token')) {
@@ -148,11 +150,33 @@ final class FormFeatureServicesTest extends CIUnitTestCase
 
         $this->assertSame('not_captured', $verifier->verify('5O190127TN364715T')['reason']);
 
-        $order = ['status' => 'COMPLETED', 'purchase_units' => [['amount' => ['value' => '50.00', 'currency_code' => 'USD'], 'payments' => ['captures' => [['status' => 'COMPLETED', 'amount' => ['value' => '49.50', 'currency_code' => 'USD']]]]]]];
+        $order = ['status' => 'COMPLETED', 'purchase_units' => [['payee' => ['merchant_id' => 'MERCHANT123'], 'amount' => ['value' => '50.00', 'currency_code' => 'USD'], 'payments' => ['captures' => [['status' => 'COMPLETED', 'amount' => ['value' => '49.50', 'currency_code' => 'USD']]]]]]];
         $ok = $verifier->verify('5O190127TN364715T');
         $this->assertTrue($ok['ok']);
         $this->assertSame(49.5, $ok['amount']);
         $this->assertSame('invalid_order_id', $verifier->verify('../x')['reason']);
+
+        // A buyer who points the order at their own PayPal account is not credited.
+        $order['purchase_units'][0]['payee']['merchant_id'] = 'SOMEONEELSE';
+        $this->assertSame('wrong_payee', $verifier->verify('5O190127TN364715T')['reason']);
+        unset($order['purchase_units'][0]['payee']);
+        $this->assertSame('wrong_payee', $verifier->verify('5O190127TN364715T')['reason']);
+    }
+
+    public function testLiveModeNeedsMerchantIdButSandboxDoesNot(): void
+    {
+        putenv('PAYPAL_REST_CLIENT_ID=test-id');
+        putenv('PAYPAL_REST_SECRET=test-secret');
+        $this->assertFalse(PayPalOrderVerifier::configured(), 'live keys without a merchant id must not take money');
+        $this->assertSame('not_configured', (new PayPalOrderVerifier())->verify('5O190127TN364715T')['reason']);
+
+        putenv('PAYPAL_REST_MODE=sandbox');
+        $this->assertTrue(PayPalOrderVerifier::configured());
+
+        putenv('PAYPAL_REST_MODE=live');
+        putenv('PAYPAL_MERCHANT_ID=merchant123');
+        $this->assertTrue(PayPalOrderVerifier::configured());
+        $this->assertSame('MERCHANT123', PayPalOrderVerifier::merchantId());
     }
 
     public function testPayPalVerifierRefusesWhenNotConfigured(): void

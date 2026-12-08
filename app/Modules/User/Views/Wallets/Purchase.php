@@ -48,7 +48,7 @@ $fieldData = array(
 
 <?php if ($featureType === 'Memberships') : ?>
     <?php 
-    if (!empty($uri->getSegment(4))) {
+    if (in_array((string) $uri->getSegment(4), ['Starter', 'Basic', 'Pro', 'Premium'], true)) {
         if ($uri->getSegment(4) === 'Starter') {     
             $fieldData['membership_fee'] = $siteSettings->memberStarterFee;       
             echo view('UserModule\Views\Wallets\Purchase\Memberships\Starter', $fieldData);
@@ -61,16 +61,6 @@ $fieldData = array(
         } elseif ($uri->getSegment(4) === 'Premium') {
             $fieldData['membership_fee'] = $siteSettings->memberPremiumFee;       
             echo view('UserModule\Views\Wallets\Purchase\Memberships\Premium', $fieldData);
-        } elseif ($uri->getSegment(4) === 'NEWYEARS') {
-            $fieldData['membershipStarterFee'] = $siteSettings->memberStarterFee;  
-            $fieldData['membershipBasicFee'] = $siteSettings->memberBasicFee;  
-            $fieldData['membershipProFee'] = $siteSettings->memberProFee;  
-            $fieldData['membershipPremiumFee'] = $siteSettings->memberPremiumFee;  
-            $fieldData['membershipStarterFeePromo'] = $siteSettings->memberStarterFee - 7;  
-            $fieldData['membershipBasicFeePromo'] = $siteSettings->memberBasicFee - 20;  
-            $fieldData['membershipProFeePromo'] = $siteSettings->memberProFee - 35;  
-            $fieldData['membershipPremiumFeePromo'] = $siteSettings->memberPremiumFee - 70;  
-            echo view('UserModule\Views\Wallets\Purchase\Memberships\Promotions', $fieldData);
         }
     } else {
         $fieldData['membershipStarterFee'] = $siteSettings->memberStarterFee;  

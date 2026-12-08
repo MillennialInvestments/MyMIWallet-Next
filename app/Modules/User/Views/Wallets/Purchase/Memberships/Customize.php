@@ -15,7 +15,6 @@ if ($siteSettings->beta === 1) {
     $cuUserType = 'Investor'; 
 }
 $membership_fee = 0; 
-$client_id = $cuUserType === 'Beta' ? 'AffPMSjviq6Zkkpvn79YQnawbzP6bnG7J71vfbMu5eYp9qUe7OnoaKtEksenCvMkV3EU6D0M_927_PX_' : 'AeNL90i_VizF7CId1oC3Buc7YlyPHJIO9BF3t0j1FwW7_RRLsTKfPyeFu30S_VRu6WydKw7ETUmtFp2n';
 ?>
 <?php if ($uri->getTotalSegments() >= 4 && $uri->getSegment(4) === 'Customize' ) : ?>
 <?php else : ?>
@@ -114,7 +113,6 @@ $client_id = $cuUserType === 'Beta' ? 'AffPMSjviq6Zkkpvn79YQnawbzP6bnG7J71vfbMu5
     </div>
 </div>
 
-<script src="https://www.paypal.com/sdk/js?client-id=<?= $client_id ?>&vault=true&currency=USD"></script>
 <script <?= $nonce['script'] ?? '' ?>>
 document.addEventListener('DOMContentLoaded', function() {
     console.log("Document is ready...");
@@ -151,53 +149,22 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-<?php if (! (function_exists('feature_enabled') && feature_enabled('FEATURE_MEMBERSHIP_PURCHASES'))): ?>
-    // GT-FORM-ROUTES-001: purchases are switched off, so no PayPal button (a captured payment could not be recorded).
-    (function () { var c = document.getElementById('paypal-subscription-container'); if (c) { c.innerHTML = '<div class="alert alert-info mb-0">Online purchases are not open yet.</div>'; } })();
-<?php else: ?>
-    paypal.Buttons({
-        createOrder: function(data, actions) {
-            const totalCost = parseFloat(totalCostElement.innerText);
-            if (isNaN(totalCost) || totalCost <= 0) {
-                console.error("Invalid total cost for PayPal order:", totalCost);
-                return actions.reject();
-            }
-            console.log("Creating PayPal order with total cost:", totalCost);
-            return actions.order.create({
-                purchase_units: [{
-                    amount: {
-                        value: totalCost.toFixed(2)
-                    }
-                }]
-            });
-        },
-        onApprove: function(data, actions) {
-            return actions.order.capture().then(function(details) {
-                console.log("Payment approved, details:", details);
-                const formData = new FormData(document.getElementById('membershipForm'));
-                formData.append('transaction_id', details.id);
-                formData.append('total_cost', details.purchase_units[0].amount.value);
-                formData.append('plan', 'customize');
-                formData.append('<?= csrf_token() ?>', '<?= csrf_hash() ?>');
-
-                fetch('<?=site_url("/Memberships/PurchaseCallback")?>', {
-                    method: 'POST',
-                    body: formData,
-                    credentials: 'same-origin',
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                }).then(function(response) {
-                    return response.json().catch(function () { return {}; }).then(function (json) {
-                        if (response.ok) {
-                            window.location.href = '<?=site_url("Wallets/Purchase/Memberships/Success")?>';
-                        } else {
-                            alert(json.message || 'We could not confirm this payment. Please contact support with your PayPal receipt.');
-                        }
-                    });
-                });
-            });
-        }
-    }).render('#paypal-subscription-container');
-<?php endif; ?>
+    // Custom bundles have no server-side price or fulfilment yet, so they cannot be bought online.
+    // Members pick one of the fixed plans instead; each plan page has the verified PayPal checkout.
+    (function () {
+        var c = document.getElementById('paypal-subscription-container');
+        if (!c) { return; }
+        c.innerHTML = '';
+        var d = document.createElement('div');
+        d.className = 'alert alert-info mb-0';
+        d.appendChild(document.createTextNode('Custom bundles are coming soon. To join today, '));
+        var a = document.createElement('a');
+        a.href = <?= json_encode(site_url('Memberships')) ?>;
+        a.textContent = 'choose a membership plan';
+        d.appendChild(a);
+        d.appendChild(document.createTextNode('.'));
+        c.appendChild(d);
+    })();
 });
 </script>
 <script <?= $nonce['script'] ?? '' ?>>
