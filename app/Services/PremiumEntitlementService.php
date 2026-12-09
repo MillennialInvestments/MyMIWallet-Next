@@ -179,7 +179,7 @@ class PremiumEntitlementService
             'premium' => 'tier3',
             'gold' => 'tier3',
             'pro' => 'tier2',
-            'basic' => 'tier1',
+            'basic' => 'basic',
             'starter' => 'tier1',
             'trial' => 'trial',
             'free' => 'free',
@@ -196,7 +196,10 @@ class PremiumEntitlementService
         if (str_contains($subscriptionText, 'tier 2') || str_contains($subscriptionText, 'pro')) {
             return 'tier2';
         }
-        if (str_contains($subscriptionText, 'tier 1') || str_contains($subscriptionText, 'starter') || str_contains($subscriptionText, 'basic')) {
+        if (str_contains($subscriptionText, 'basic')) {
+            return 'basic';
+        }
+        if (str_contains($subscriptionText, 'tier 1') || str_contains($subscriptionText, 'starter')) {
             return 'tier1';
         }
         if (str_contains($subscriptionText, 'trial')) {

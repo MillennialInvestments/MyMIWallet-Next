@@ -166,7 +166,7 @@ final class MembershipFulfillmentService
         $optional = [
             'active'            => 1,
             // Legacy enum('Free','Tier 1','Tier 2','Tier 3'); plan names are not valid values.
-            'tier'              => ['tier1' => 'Tier 1', 'tier2' => 'Tier 2', 'tier3' => 'Tier 3'][$plan['tier']] ?? 'Free',
+            'tier'              => ['tier1' => 'Tier 1', 'basic' => 'Tier 1', 'tier2' => 'Tier 2', 'tier3' => 'Tier 3'][$plan['tier']] ?? 'Free',
             'subscription_name' => $plan['label'] . ' Membership',
             'source_channel'    => 'paypal',
             'updated_on'        => $stamp,

@@ -177,6 +177,6 @@ final class MembershipLifecycleService
 
     private function tierLabel(string $tier): string
     {
-        return ['tier1' => 'Starter / Basic', 'tier2' => 'Pro', 'tier3' => 'Premium'][$tier] ?? 'Member';
+        return ['tier1' => 'Starter', 'basic' => 'Basic', 'tier2' => 'Pro', 'tier3' => 'Premium'][$tier] ?? 'Member';
     }
 }

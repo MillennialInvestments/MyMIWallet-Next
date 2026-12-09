@@ -13,10 +13,11 @@ class PremiumFeatures extends BaseConfig
         'guest' => -1,
         'free' => 0,
         'trial' => 1,
-        'tier1' => 1,
-        'tier2' => 2,
-        'tier3' => 3,
-        'premium' => 3,
+        'tier1' => 1,   // Starter
+        'basic' => 2,   // Basic: Starter plus real-time data and connected accounts
+        'tier2' => 3,   // Pro
+        'tier3' => 4,   // Premium
+        'premium' => 4,
     ];
 
     /** @var array<string,array<string,mixed>> */
@@ -52,7 +53,7 @@ class PremiumFeatures extends BaseConfig
         'budget.connected_accounts' => [
             'module' => 'Budget',
             'label' => 'Connected account integrations',
-            'min_tier' => 'tier2',
+            'min_tier' => 'basic',
             'trial' => false,
             'identifier' => 'connected-accounts',
             'user_flags' => ['banking_integration', 'brokerage_integration', 'automated_integration'],
@@ -90,7 +91,7 @@ class PremiumFeatures extends BaseConfig
         'investments.realtime_data' => [
             'module' => 'Investments',
             'label' => 'Real-time data',
-            'min_tier' => 'tier2',
+            'min_tier' => 'basic',
             'trial' => false,
             'identifier' => 'real-time-data',
             'frontend' => ['Investments real-time widgets'],
