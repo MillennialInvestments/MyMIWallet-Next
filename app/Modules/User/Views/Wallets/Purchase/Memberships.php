@@ -35,6 +35,11 @@ $isStagingContext = str_contains($host, 'staging') || str_contains($host, 'local
     .gold-image {
         filter: sepia(1) saturate(5) hue-rotate(10deg) brightness(1.2);
     }
+    /* dashlite's .gap-2 is a 0.75rem-tall spacer and .list li draws its own icon, which squashed
+       wrapped feature lines on top of each other; keep rows their natural height with one icon. */
+    .tier-card .list li { height: auto; padding-left: 0; line-height: 1.5; }
+    .tier-card .list li:before { content: none; }
+    .tier-card .list li > em { flex: 0 0 auto; }
 </style>
 
 <div class="nk-block">
