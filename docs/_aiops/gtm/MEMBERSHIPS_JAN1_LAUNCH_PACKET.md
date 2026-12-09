@@ -136,3 +136,20 @@ during launch week.
 
 - Webhook handling for `PAYMENT.CAPTURE.REFUNDED` / `PAYMENT.SALE.REFUNDED` so refunds end access automatically.
 - Annual plans, promo codes with a server-side price, custom bundles with real fulfilment.
+
+## Opening and closing sales day to day
+
+From the live site folder, as the web user:
+
+```bash
+cd /apps/TBI/www/mymiwallet/current
+sudo -u www-data php spark memberships:sales          # status: SALES=open|closed MONTHLY=on|off
+sudo -u www-data php spark memberships:sales off      # close now (no approval)
+sudo -u www-data php spark memberships:sales on       # launch check, then type APPROVE_MEMBERSHIP_SALES
+sudo -u www-data php spark memberships:sales on --monthly
+```
+
+The command writes `writable/ops/membership-sales.json`, which wins over the
+`FEATURE_MEMBERSHIP_*` lines in `.env` and takes effect on the next page load.
+`memberships:sales reset` removes it so `.env` decides again; the
+`mymi-paypal-env.sh switch-on|switch-off` script does that reset itself.

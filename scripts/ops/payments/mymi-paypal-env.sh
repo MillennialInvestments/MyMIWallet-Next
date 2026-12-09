@@ -6,6 +6,8 @@
 #   sudo bash mymi-paypal-env.sh switch-on     # production: open sales (types APPROVE_MEMBERSHIP_SALES)
 #   sudo bash mymi-paypal-env.sh switch-on-monthly  # production: also offer monthly auto-renew
 #   sudo bash mymi-paypal-env.sh switch-off    # production: close sales again (no approval needed)
+#   Day to day, the same switch is: sudo -u www-data php spark memberships:sales [status|on|off]
+#   (a switch file that wins over .env; switch-on/switch-off here reset it so the two never disagree)
 #   sudo bash mymi-paypal-env.sh rollback staging|production  # restore .env from before the last run
 #
 # Keys are typed at the prompt (the secret is hidden) and never printed or
@@ -125,6 +127,8 @@ case "$MODE" in
     [ "$(envget PAYPAL_REST_MODE)" = "live" ] || stop "PAYPAL_REST_MODE is not live; sales stay closed"
     echo "This opens paid membership sales on www.mymiwallet.com with real money."
     approve APPROVE_MEMBERSHIP_SALES
+    # .env decides from here: drop any `memberships:sales` switch file so it cannot disagree.
+    spark memberships:sales reset >/dev/null || stop "could not remove the memberships:sales switch file"
     if [ "$MODE" = "switch-on-monthly" ]; then
       set_keys "FEATURE_MEMBERSHIP_PURCHASES=true" "FEATURE_MEMBERSHIP_SUBSCRIPTIONS=true"
       spark memberships:launch-check --expect-open --expect-monthly --webhook-url "https://www.mymiwallet.com/API/PayPal/Webhook"
@@ -135,6 +139,7 @@ case "$MODE" in
     ;;
   switch-off)
     set_keys "FEATURE_MEMBERSHIP_PURCHASES=false" "FEATURE_MEMBERSHIP_SUBSCRIPTIONS=false"
+    spark memberships:sales off >/dev/null || stop "could not write the memberships:sales switch file; check sales with: sudo -u $WR_USER php spark memberships:sales"
     echo "PASS: membership sales closed. Existing members keep the time they paid for; PayPal keeps billing live subscriptions, and their webhook payments are still recorded."
     ;;
 esac

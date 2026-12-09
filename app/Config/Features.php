@@ -41,6 +41,20 @@ class Features extends BaseConfig
             // MYMI-XCHAIN-001 W7: MyMI Coin Reg D 506(c) accredited offering on MDIT
             'FEATURE_MYMICOIN_OFFERING' => $this->readBool('FEATURE_MYMICOIN_OFFERING', false),
         ];
+
+        // `php spark memberships:sales on|off` writes a switch file that wins over .env for the
+        // two membership sales keys, so an operator can open or close sales without editing .env.
+        $sales = (new \App\Services\Payments\MembershipSalesSwitch())->read();
+        if ($sales !== null) {
+            $this->featureMap['FEATURE_MEMBERSHIP_PURCHASES'] = $sales['purchases'];
+            $this->featureMap['FEATURE_MEMBERSHIP_SUBSCRIPTIONS'] = $sales['subscriptions'];
+        }
+    }
+
+    /** What .env alone says for a feature, ignoring any operator switch file. */
+    public function envValue(string $feature): bool
+    {
+        return $this->readBool(strtoupper(trim($feature)), false);
     }
 
     public function enabled(string $feature): bool
