@@ -43,6 +43,11 @@ if (! $mmReady) {
     $mmNotice = '<div class="alert alert-light mb-0">Please <a href="' . esc(site_url('login'), 'attr') . '">sign in</a> or <a href="' . esc(site_url('register'), 'attr') . '">create a free account</a> to buy this membership.</div>';
 }
 ?>
+<style<?= style_nonce_attr() ?>>
+    /* Plan pages: give the list icon room so it does not cover the first letter, and let wrapped lines breathe. */
+    .product-details .list li { padding-left: 1.75rem; line-height: 1.5; }
+    .product-details .list li:before { line-height: 1.5; }
+</style>
 <?php if ($mmAuto !== null): ?>
 <script<?= script_nonce_attr() ?>>
 document.addEventListener('DOMContentLoaded', function () {
