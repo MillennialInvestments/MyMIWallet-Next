@@ -5,7 +5,14 @@ $months = [
     'July', 'August', 'September', 'October', 'November', 'December'
 ];
 $subViewData = [
-
+    'stage' => (int) ($siteSettings->stage ?? 0),
+    'incomeYTDSummaryFMT' => $userBudget['incomeYTDSummaryFMT'] ?? 'Unavailable',
+    'expenseYTDSummaryFMT' => $userBudget['expenseYTDSummaryFMT'] ?? 'Unavailable',
+    'checkingSummaryFMT' => $userBudget['checkingSummaryFMT'] ?? 'Unavailable',
+    'creditAvailableFMT' => $userBudget['creditAvailableFMT'] ?? 'Unavailable',
+    'creditLimitFMT' => $userBudget['creditLimitFMT'] ?? 'Unavailable',
+    'debtSummaryFMT' => $userBudget['debtSummaryFMT'] ?? 'Unavailable',
+    'investSummaryFMT' => $userBudget['investSummaryFMT'] ?? 'Unavailable',
 ]; 
 ?>
 <?php $current_year = date('Y'); ?>
