@@ -1,3 +1,21 @@
+<?php
+// Financial_Analysis and Financial_Forecaster render this partial without
+// its summary values; fall back to the shared $userBudget (or zero) so the
+// page never fails on an undefined variable.
+$controlBudget = \App\Services\BudgetService::ensureUserBudgetShape(
+    isset($userBudget) && is_array($userBudget) ? $userBudget : null
+);
+foreach ([
+    'incomeYTDSummaryFMT', 'expenseYTDSummaryFMT', 'checkingSummaryFMT',
+    'creditLimitFMT', 'creditAvailableFMT', 'debtSummaryFMT', 'investSummaryFMT',
+] as $controlKey) {
+    if (! isset($$controlKey)) {
+        $$controlKey = $controlBudget[$controlKey] ?? '$0.00';
+    }
+}
+$stage = (int) ($stage ?? (config('SiteSettings')->stage ?? 0));
+unset($controlBudget, $controlKey);
+?>
 <div class="card card-bordered h-100">
     <div class="card-inner-group">
         <div class="card-inner card-inner-md">
