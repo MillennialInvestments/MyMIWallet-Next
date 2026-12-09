@@ -22,6 +22,14 @@ class Optimize
             $this->locatorCacheEnabled = false;
             $this->optimizeAutoloader = false;
         }
+
+        // Spark reads the same writable/cache/FileLocatorCache as the website. In a plain git
+        // checkout (no deploy step runs cache:clear) a cache written before `git pull` hides new
+        // commands ("Command ... not found"), which broke the nightly launch check. Spark runs
+        // are rare, so look files up fresh on the command line; web requests keep the cache.
+        if (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg') {
+            $this->locatorCacheEnabled = false;
+        }
     }
 
     // public function __construct()
