@@ -70,6 +70,9 @@ final class FormCertificationSmokeTest extends CIUnitTestCase
         foreach ($cases as [$method, $uri, $class, $methodName]) {
             $result = $this->matcher->match($uri, $method);
             $this->assertTrue($result['matched'], "Failed resolving {$method} /{$uri}");
+            $this->assertSame($class, $result['controller'], "Wrong controller for {$method} /{$uri}");
+            $this->assertSame($class . '::' . $methodName, ltrim((string) $result['handler'], '\\\\'),
+                "Wrong handler for {$method} /{$uri}");
             $this->assertTrue(method_exists($class, $methodName), "Method {$methodName} missing on {$class}");
         }
 
