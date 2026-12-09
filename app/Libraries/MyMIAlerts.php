@@ -2452,7 +2452,7 @@ class MyMIAlerts
         $discord = new MyMIDiscord();
 
         $channelKey = match (strtolower($tier)) {
-            'tier 1', 'tier1' => 'alerts.tier1',
+            'tier 1', 'tier1', 'basic' => 'alerts.tier1',
             'tier 2', 'tier2' => 'alerts.tier2',
             'tier 3', 'tier3' => 'alerts.tier3',
             default => 'alerts.free',

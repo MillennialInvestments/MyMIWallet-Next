@@ -18,7 +18,7 @@ class MembershipPlans extends BaseConfig
     /** @var array<string,array{label:string,tier:string,fee:string,days:int}> */
     public array $plans = [
         'starter' => ['label' => 'Starter', 'tier' => 'tier1', 'fee' => 'memberStarterFee', 'days' => 30],
-        'basic'   => ['label' => 'Basic', 'tier' => 'tier1', 'fee' => 'memberBasicFee', 'days' => 30],
+        'basic'   => ['label' => 'Basic', 'tier' => 'basic', 'fee' => 'memberBasicFee', 'days' => 30],
         'pro'     => ['label' => 'Pro', 'tier' => 'tier2', 'fee' => 'memberProFee', 'days' => 30],
         'premium' => ['label' => 'Premium', 'tier' => 'tier3', 'fee' => 'memberPremiumFee', 'days' => 30],
     ];
