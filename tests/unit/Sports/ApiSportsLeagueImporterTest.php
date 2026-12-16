@@ -140,7 +140,9 @@ final class ApiSportsLeagueImporterTest extends CIUnitTestCase
         $r = $this->importer($routes)->importSoccer(2026);
         $this->assertSame('PASS', $r['status']);
         $this->assertSame(['teams' => 12, 'fixtures' => 1], $r['epl']);
-        $this->assertCount(2, $this->urls);
+        $this->assertCount(3, $this->urls);
+        $this->assertStringContainsString('league=48&season=2026', $this->urls[2]);
+        $this->assertSame(['teams' => 12, 'fixtures' => 1], $r['efl']);
         $codes = array_column((new SportsPropsService(Database::connect()))->listSoccerTeams('EPL'), 'team');
         $this->assertContains('MCI', $codes);
         $this->assertContains('MUN', $codes);

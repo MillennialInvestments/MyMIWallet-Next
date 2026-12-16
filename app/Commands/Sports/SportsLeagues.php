@@ -85,6 +85,14 @@ class SportsLeagues extends SafeBaseCommand
                     'soccer'  => $useApiSports ? $apiSports->importSoccer($season) : $keyed->importSoccer(),
                     'college' => $useApiSports ? $apiSports->importCollegeFootball($season) : $keyed->importCollegeFootball($season),
                 };
+                if ($l === 'soccer' && ! $useApiSports && $apiSports->hasKey()) {
+                    try {
+                        $out[$l]['efl'] = $apiSports->importEflCup($season);
+                    } catch (\Throwable $e) {
+                        $out[$l]['efl'] = 'FAIL: ' . $e->getMessage();
+                        $out[$l]['status'] = 'PARTIAL';
+                    }
+                }
             } catch (\Throwable $e) {
                 $out[$l] = ['status' => 'FAIL', 'reason' => $e->getMessage()];
                 $code = 1;

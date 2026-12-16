@@ -597,7 +597,7 @@ class SportsController extends UserController
         $svc = $this->sports();
         $ready = $svc->soccerTablesReady();
         $league = strtoupper(trim((string) ($this->request->getGet('league') ?? 'EPL')));
-        if (! in_array($league, ['EPL', 'UCL'], true)) {
+        if (! in_array($league, ['EPL', 'UCL', 'EFL'], true)) {
             $league = 'EPL';
         }
 
