@@ -32,7 +32,7 @@ final class ApiSportsLeagueImporter
     private const AF_BASE = 'https://v1.american-football.api-sports.io/';
 
     /** API-Sports league id => our league code */
-    public const SOCCER_LEAGUES = [39 => 'EPL', 2 => 'UCL'];
+    public const SOCCER_LEAGUES = [39 => 'EPL', 2 => 'UCL', 48 => 'EFL'];
     private const NCAA_LEAGUE = 2;
 
     private const SOCCER_FINISHED = ['FT', 'AET', 'PEN'];
@@ -171,6 +171,13 @@ final class ApiSportsLeagueImporter
         }
 
         return $out;
+    }
+
+    /** Import the EFL Cup independently of the football-data.org feed. */
+    public function importEflCup(?int $season = null): array
+    {
+        $this->needKey();
+        return $this->importSoccerLeague(48, 'EFL', $season ?? KeyedLeagueImporter::cfbSeason());
     }
 
     /** @return array{teams:int, fixtures:int} */

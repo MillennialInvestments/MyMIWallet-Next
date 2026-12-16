@@ -33,6 +33,9 @@ $xgLabel = $goalsOnly ? 'Goals' : 'xG';
         <li class="nav-item">
             <a class="nav-link <?= $activeLeague === 'UCL' ? 'active' : '' ?>" href="<?= site_url('MyMISports/Soccer?league=UCL') ?>">Champions League (UCL)</a>
         </li>
+        <li class="nav-item">
+            <a class="nav-link <?= $activeLeague === 'EFL' ? 'active' : '' ?>" href="<?= site_url('MyMISports/Soccer?league=EFL') ?>">EFL Cup (Carabao Cup)</a>
+        </li>
     </ul>
 
     <!-- Upcoming Fixtures & Quantitative Projections -->

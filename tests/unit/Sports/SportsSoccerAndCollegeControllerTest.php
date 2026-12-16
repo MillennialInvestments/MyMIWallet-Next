@@ -83,6 +83,13 @@ final class SportsSoccerAndCollegeControllerTest extends CIUnitTestCase
         $res->assertSee('Manchester City');
     }
 
+    public function testEflCupDashboardRenders(): void
+    {
+        $res = $this->withSession(['logged_in' => 42, 'userID' => 42])->get('MyMISports/Soccer?league=EFL');
+        $res->assertOK();
+        $res->assertSee('EFL Cup (Carabao Cup)');
+    }
+
     public function testSoccerSimulateApi(): void
     {
         $res = $this->withSession(['logged_in' => 42, 'userID' => 42, 'cuID' => 42])
