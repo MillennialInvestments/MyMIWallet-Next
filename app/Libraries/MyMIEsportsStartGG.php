@@ -37,21 +37,105 @@ class MyMIEsportsStartGG
             ?? ($decoded['event']['id'] ?? null)
             ?? ($decoded['data']['event']['id'] ?? null);
 
-        $status = $decoded['status']
+        $rawStatus = $decoded['status']
             ?? ($decoded['event']['status'] ?? null)
-            ?? ($decoded['data']['event']['state'] ?? null)
-            ?? 'completed';
+            ?? ($decoded['data']['event']['state'] ?? null);
+
+        $status = self::normalizeStatus($rawStatus);
 
         $winners = $decoded['winners'] ?? [];
         if (empty($winners) && isset($decoded['data']['event']['standings']['nodes'])) {
             $winners = $decoded['data']['event']['standings']['nodes'];
         }
 
+        $title = $decoded['title']
+            ?? ($decoded['event']['name'] ?? null)
+            ?? ($decoded['data']['event']['name'] ?? null);
+        $gameTitle = $decoded['game_title']
+            ?? ($decoded['event']['videogame']['name'] ?? null)
+            ?? ($decoded['data']['event']['videogame']['name'] ?? null)
+            ?? 'Esports';
+        $startsAt = $decoded['starts_at']
+            ?? ($decoded['event']['startAt'] ?? null)
+            ?? ($decoded['data']['event']['startAt'] ?? null);
+
         return [
-            'event_id' => $eventId,
-            'status'   => is_string($status) ? strtolower($status) : 'completed',
-            'winners'  => $winners,
-            'raw'      => $decoded,
+            'event_id'   => $eventId !== null ? (string) $eventId : null,
+            'title'      => is_string($title) ? trim($title) : null,
+            'game_title' => is_string($gameTitle) ? trim($gameTitle) : 'Esports',
+            'starts_at'  => $startsAt,
+            'status'     => $status,
+            'disputed'   => (bool) ($decoded['disputed'] ?? ($decoded['event']['disputed'] ?? false)),
+            'verified'   => (bool) ($decoded['official_verified'] ?? ($decoded['verified'] ?? true)),
+            'winners'    => is_array($winners) ? $winners : [],
+            'raw'        => $decoded,
+        ];
+    }
+
+    public static function normalizeStatus(mixed $rawStatus): string
+    {
+        if (! is_string($rawStatus) || trim($rawStatus) === '') {
+            return 'unknown';
+        }
+
+        return match (strtoupper(trim($rawStatus))) {
+            'CREATED', 'PENDING', 'UPCOMING', 'OPEN', 'REGISTRATION_OPEN' => 'created',
+            'ACTIVE', 'LIVE', 'IN_PROGRESS', 'STARTED'                   => 'active',
+            'COMPLETED', 'FINISHED', 'FINAL', 'SETTLED'                  => 'completed',
+            'CANCELLED', 'CANCELED', 'VOID'                              => 'cancelled',
+            'DISPUTED', 'PROTESTED'                                      => 'disputed',
+            default                                                      => 'unknown',
+        };
+    }
+
+    /**
+     * Fail-closed verification of official match outcomes.
+     *
+     * @return array{verified:bool, outcome:?string, winner_user_id:?int, reason:string}
+     */
+    public function verifyOfficialResult(array $normalized): array
+    {
+        if (empty($normalized['event_id'])) {
+            return ['verified' => false, 'outcome' => null, 'winner_user_id' => null, 'reason' => 'missing_event_id'];
+        }
+
+        $status = (string) ($normalized['status'] ?? 'unknown');
+        if ($status !== 'completed') {
+            return ['verified' => false, 'outcome' => null, 'winner_user_id' => null, 'reason' => 'event_not_completed:' . $status];
+        }
+
+        if (! empty($normalized['disputed'])) {
+            return ['verified' => false, 'outcome' => null, 'winner_user_id' => null, 'reason' => 'event_disputed'];
+        }
+
+        if (array_key_exists('verified', $normalized) && $normalized['verified'] === false) {
+            return ['verified' => false, 'outcome' => null, 'winner_user_id' => null, 'reason' => 'result_unverified'];
+        }
+
+        $winners = $this->getWinners($normalized);
+        if ($winners === []) {
+            return ['verified' => false, 'outcome' => null, 'winner_user_id' => null, 'reason' => 'missing_winners'];
+        }
+
+        $topPlacement = array_values(array_filter(
+            $winners,
+            static fn (array $w): bool => (int) ($w['placement'] ?? 1) === 1
+        ));
+
+        if (count($topPlacement) !== 1) {
+            return ['verified' => false, 'outcome' => null, 'winner_user_id' => null, 'reason' => 'ambiguous_top_placement'];
+        }
+
+        $winnerId = (int) ($topPlacement[0]['user_id'] ?? 0);
+        if ($winnerId <= 0) {
+            return ['verified' => false, 'outcome' => null, 'winner_user_id' => null, 'reason' => 'invalid_winner_id'];
+        }
+
+        return [
+            'verified'       => true,
+            'outcome'        => 'YES',
+            'winner_user_id' => $winnerId,
+            'reason'         => 'official_result_verified',
         ];
     }
 

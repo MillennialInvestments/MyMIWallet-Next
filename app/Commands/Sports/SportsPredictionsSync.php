@@ -20,18 +20,27 @@ class SportsPredictionsSync extends SafeBaseCommand
     protected $group       = 'Sports';
     protected $name        = 'sports:predictions:sync';
     protected $description = 'Sync live event contract pricing and volume from Polymarket and Kalshi.';
-    protected $usage       = 'sports:predictions:sync [--limit=20] [--json]';
+    protected $usage       = 'sports:predictions:sync [--limit=20] [--esports-json=PATH] [--json]';
     protected $options     = [
-        '--limit' => 'Markets to list from each source (default 20).',
-        '--json'  => 'JSON output.',
+        '--limit'        => 'Markets to list from each source (default 20).',
+        '--esports-json' => 'Optional path to normalized StartGG simulated listings JSON.',
+        '--json'         => 'JSON output.',
     ];
 
     public function run(array $params)
     {
         $this->parseParams($params);
         $limit = max(5, min(100, (int) ($this->opt($params, 'limit') ?? 20)));
+        $esportsJson = $this->opt($params, 'esports-json');
         try {
-            $r = (new PredictionMarketsFeed(db_connect()))->sync($limit);
+            $feed = new PredictionMarketsFeed(db_connect());
+            $r = $feed->sync($limit);
+            if (is_string($esportsJson) && $esportsJson !== '' && is_file($esportsJson)) {
+                $decoded = json_decode((string) file_get_contents($esportsJson), true);
+                if (is_array($decoded)) {
+                    $r['esports'] = $feed->syncEsportsEvents($decoded);
+                }
+            }
             $r = ['status' => ($r['polymarket'] + $r['kalshi']) > 0 ? 'PASS' : 'FAIL'] + $r;
         } catch (\Throwable $e) {
             $r = ['status' => 'FAIL', 'reason' => $e->getMessage()];

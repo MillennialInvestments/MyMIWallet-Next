@@ -434,4 +434,40 @@ class PredictionMarketsService
             ->get()
             ->getResultArray();
     }
+
+    /** @return list<array<string,mixed>> */
+    public function listEsportsMarkets(?string $search = null): array
+    {
+        return $this->listMarkets('Esports', 'all', $search);
+    }
+
+    /**
+     * Fail-closed guard for simulated esports market resolution.
+     * Preserves liveOrdersEnabled() === false.
+     *
+     * @param array{verified?:bool, outcome?:?string, reason?:string} $verification
+     * @return array{allowed:bool, reason:string}
+     */
+    public function validateSimulatedResolution(int $marketId, array $verification): array
+    {
+        if (self::liveOrdersEnabled()) {
+            return ['allowed' => false, 'reason' => 'live_orders_must_remain_disabled'];
+        }
+
+        $market = $this->getMarket($marketId);
+        if ($market === null) {
+            return ['allowed' => false, 'reason' => 'market_not_found'];
+        }
+
+        if (empty($verification['verified']) || ! in_array($verification['outcome'] ?? null, ['YES', 'NO'], true)) {
+            return ['allowed' => false, 'reason' => (string) ($verification['reason'] ?? 'unverified_outcome')];
+        }
+
+        $existing = $market['resolved_outcome'] ?? null;
+        if ($existing !== null && $existing !== '' && $existing !== $verification['outcome']) {
+            return ['allowed' => false, 'reason' => 'conflicting_resolution'];
+        }
+
+        return ['allowed' => true, 'reason' => 'ok'];
+    }
 }
