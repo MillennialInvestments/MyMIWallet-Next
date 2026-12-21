@@ -324,4 +324,41 @@ class EsportsModel extends Model
             'net_pool_cents' => 0,
         ]);
     }
+
+    public function getEventByExternalId(string $externalId, string $source = 'startgg'): ?array
+    {
+        return $this->db->table('bf_esports_events')
+            ->where('external_event_id', $externalId)
+            ->where('webhook_source', $source)
+            ->get()
+            ->getRowArray() ?: null;
+    }
+
+    /**
+     * Idempotent upsert by (webhook_source, external_event_id) to prevent duplicates.
+     *
+     * @return array{id:int, created:bool}
+     */
+    public function upsertExternalEvent(array $data): array
+    {
+        $externalId = trim((string) ($data['external_event_id'] ?? ''));
+        $source = trim((string) ($data['webhook_source'] ?? 'startgg'));
+
+        if ($externalId === '') {
+            throw new \InvalidArgumentException('external_event_id is required for upsertExternalEvent');
+        }
+
+        $this->db->transStart();
+        $existing = $this->getEventByExternalId($externalId, $source);
+        if ($existing !== null) {
+            $eventId = (int) $existing['id'];
+            $this->updateEvent($eventId, $data);
+            $this->db->transComplete();
+            return ['id' => $eventId, 'created' => false];
+        }
+
+        $eventId = $this->createEvent($data);
+        $this->db->transComplete();
+        return ['id' => $eventId, 'created' => true];
+    }
 }

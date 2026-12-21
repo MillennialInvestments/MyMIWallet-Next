@@ -172,6 +172,56 @@ class MyMIEsports
         return true;
     }
 
+    public function normalizeStartGGEvent(string $payload): array
+    {
+        $parsed = $this->startgg->parseEventPayload($payload);
+        $status = (string) ($parsed['status'] ?? 'unknown');
+        $parsed['valid'] = $status !== 'unknown' && ! empty($parsed['event_id']);
+
+        return $parsed;
+    }
+
+    /**
+     * @return array{verified:bool, outcome:?string, winner_user_id:?int, reason:string}
+     */
+    public function verifyOfficialMatchOutcome(array $normalizedEvent): array
+    {
+        return $this->startgg->verifyOfficialResult($normalizedEvent);
+    }
+
+    /**
+     * Build a deterministic simulated prediction market row from a normalized StartGG event.
+     * Fails closed (returns null) for unknown, cancelled, or disputed statuses.
+     */
+    public function buildSimulatedMarketListing(array $normalizedEvent): ?array
+    {
+        $externalId = trim((string) ($normalizedEvent['event_id'] ?? ''));
+        $status = (string) ($normalizedEvent['status'] ?? 'unknown');
+
+        if ($externalId === '' || ! in_array($status, ['created', 'active', 'completed'], true)) {
+            return null;
+        }
+
+        $title = trim((string) ($normalizedEvent['title'] ?? ''));
+        if ($title === '') {
+            $title = 'StartGG Esports Event #' . $externalId;
+        }
+
+        return [
+            'provider'         => 'startgg',
+            'external_id'      => 'startgg-' . $externalId,
+            'title'            => $title,
+            'category'         => 'Esports',
+            'yes_price'        => 0.50,
+            'no_price'         => 0.50,
+            'volume_24h'       => 0.0,
+            'liquidity'        => 0.0,
+            'status'           => $status === 'completed' ? 'closed' : 'active',
+            'resolved_outcome' => null,
+            'source_url'       => 'https://www.start.gg/event/' . rawurlencode($externalId),
+        ];
+    }
+
     private function isDryRun(): bool
     {
         return (bool) env('ESPORTS_DRY_RUN', true);

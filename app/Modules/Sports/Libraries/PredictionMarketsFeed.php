@@ -37,7 +37,7 @@ final class PredictionMarketsFeed
         'poly-chiefs-superbowl-repeat', 'poly-celtics-nba-champs', 'poly-ai-swebench-75',
     ];
 
-    public const CATEGORIES = ['Politics', 'Finance & Macro', 'Crypto', 'Sports', 'Tech & AI', 'Culture', 'Other'];
+    public const CATEGORIES = ['Politics', 'Finance & Macro', 'Crypto', 'Sports', 'Esports', 'Tech & AI', 'Culture', 'Other'];
 
     /** @var callable(string):array{status:int, body:string} */
     private $http;
@@ -444,6 +444,80 @@ final class PredictionMarketsFeed
         }
 
         return in_array($name, $this->columns, true);
+    }
+
+    /**
+     * Sync normalized esports market listings deterministically without duplicating (provider, external_id).
+     *
+     * @param list<array<string,mixed>> $listings
+     * @return array{synced:int, skipped:int, errors:list<string>}
+     */
+    public function syncEsportsEvents(array $listings): array
+    {
+        $out = ['synced' => 0, 'skipped' => 0, 'errors' => []];
+        if (! $this->tablesReady()) {
+            $out['errors'][] = 'prediction market tables are missing';
+            return $out;
+        }
+
+        foreach ($listings as $listing) {
+            if (! is_array($listing) || empty($listing['external_id']) || ($listing['provider'] ?? '') !== 'startgg') {
+                $out['skipped']++;
+                continue;
+            }
+            $this->upsert($listing);
+            $out['synced']++;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Fail-closed, idempotent simulated resolution for an esports prediction market.
+     *
+     * @param array{verified:bool, outcome:?string, reason?:string} $verification
+     * @return array{status:string, settled:int, reason:string}
+     */
+    public function resolveEsportsMarket(string $externalId, array $verification): array
+    {
+        if (empty($verification['verified']) || ! in_array($verification['outcome'] ?? null, ['YES', 'NO'], true)) {
+            return ['status' => 'rejected', 'settled' => 0, 'reason' => (string) ($verification['reason'] ?? 'unverified_outcome')];
+        }
+
+        $tm = PredictionMarketsService::T_MARKETS;
+        $market = $this->db->table($tm)
+            ->where('provider', 'startgg')
+            ->where('external_id', $externalId)
+            ->get()
+            ->getRowArray();
+
+        if (! $market) {
+            return ['status' => 'not_found', 'settled' => 0, 'reason' => 'market_not_found'];
+        }
+
+        $outcome = (string) $verification['outcome'];
+        $existingOutcome = $market['resolved_outcome'] ?? null;
+        if ($existingOutcome !== null && $existingOutcome !== '') {
+            if ($existingOutcome !== $outcome) {
+                return ['status' => 'rejected', 'settled' => 0, 'reason' => 'conflicting_resolution'];
+            }
+            return ['status' => 'already_resolved', 'settled' => 0, 'reason' => 'idempotent_noop'];
+        }
+
+        $this->db->table($tm)->where('id', (int) $market['id'])->update([
+            'status'           => 'resolved_' . strtolower($outcome),
+            'resolved_outcome' => $outcome,
+            'updated_at'       => date('Y-m-d H:i:s'),
+        ]);
+
+        $settled = 0;
+        foreach ($this->openPaperOrders([(int) $market['id']]) as $order) {
+            $won = strtoupper((string) $order['outcome']) === $outcome;
+            $this->closeOrder($order, $won ? 'won' : 'lost', $won ? round((float) $order['shares_count'], 2) : 0.0);
+            $settled++;
+        }
+
+        return ['status' => 'resolved', 'settled' => $settled, 'reason' => 'official_result_settled'];
     }
 
     /** @return array<mixed> */
